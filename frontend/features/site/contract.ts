@@ -10,6 +10,21 @@ import {
 } from "../pages/registry.ts";
 import { marketplacePages } from "../../lib/routes/marketplace-routes.ts";
 import type { components } from "../../lib/api/schema.d";
+const seoPages = new Set<string>([
+	"home",
+	"how-it-works",
+	"wholesale",
+	"sell",
+	"about",
+	"contact",
+	"terms",
+	"privacy",
+	"help",
+	"payment-and-delivery",
+	"cancellations-and-disputes",
+	"verification",
+	...marketplacePages,
+]);
 export type Site = components["schemas"]["PublicSite"] & {
 	pages: PageSummary[];
 };
@@ -344,11 +359,7 @@ export function parseSite(
 	}
 	for (const value of Array.isArray(data.seo) ? data.seo.slice(0, 16) : []) {
 		const row = record(value);
-		if (
-			typeof row.page === "string" &&
-			(slugPattern.test(row.page) ||
-				(marketplacePages as readonly string[]).includes(row.page))
-		)
+		if (typeof row.page === "string" && seoPages.has(row.page))
 			result.seo.push({
 				page: row.page as Site["seo"][number]["page"],
 				title: text(row.title, 300),

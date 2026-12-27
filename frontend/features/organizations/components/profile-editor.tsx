@@ -4,6 +4,7 @@ import { SettingsActions } from "../../../components/accounts/seller-settings-ui
 import { sellerAccountSettingsCopy } from "../../../lib/i18n/seller-account-settings";
 import { sellerSettingsCopy } from "../../../lib/i18n/seller-settings";
 import { Button as ShadcnButton } from "../../../components/shadcn/button";
+import { Card } from "../../../components/shadcn/card";
 import { Input } from "../../../components/shadcn/input";
 import {
 	NativeSelect,
@@ -12,6 +13,7 @@ import {
 import { FormActions, FormField } from "../../../components/ui/dialog-form";
 import { Icon } from "../../../components/ui/icon";
 import { organizationCopy } from "../../../lib/i18n/organizations";
+import { sellerBusinessCopy } from "../../../lib/i18n/seller-business";
 import type { Locale } from "../../../lib/i18n/locales";
 import { type Profile, profileFields } from "../api/organizations";
 type Copy = (typeof organizationCopy)[Locale];
@@ -244,6 +246,7 @@ function SellerProfileEditor({
 		);
 	}, [sellerBusiness, profile, dirty, saving]);
 	const disabled = busy || saving;
+	const businessProfile = sellerBusiness && profile;
 	async function submit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
 		if (busy || write.current || !live.current) return;
@@ -281,11 +284,21 @@ function SellerProfileEditor({
 			}
 		}
 	}
-	function field(key: (typeof profileFields)[number]) {
+	function field(key: (typeof profileFields)[number], className = "") {
 		const id = `seller-company-${key}`,
 			invalid = errors.includes(key);
+		const isPrivate = key === "contact_phone" || key === "location";
+		const describedBy = [
+			businessProfile && isPrivate ? "seller-business-private-help" : "",
+			invalid ? `${id}-error` : "",
+		]
+			.filter(Boolean)
+			.join(" ");
 		return (
-			<div className="min-w-0 space-y-2" key={key}>
+			<div
+				className={`min-w-0 ${businessProfile ? "space-y-1.5" : "space-y-2"} ${className}`}
+				key={key}
+			>
 				<label htmlFor={id} className="block text-sm font-semibold">
 					{t[key]}
 					{key === "display_name" && (
@@ -316,7 +329,7 @@ function SellerProfileEditor({
 					required={key === "display_name"}
 					disabled={disabled}
 					aria-invalid={invalid}
-					aria-describedby={invalid ? `${id}-error` : undefined}
+					aria-describedby={describedBy || undefined}
 				/>
 				{invalid && (
 					<p id={`${id}-error`} role="alert" className="text-sm text-danger">
@@ -334,25 +347,88 @@ function SellerProfileEditor({
 					{copy.fieldError}
 				</p>
 			)}
-			{profileGroups.map((group) => (
-				<fieldset
-					key={group.title}
-					className="m-0 min-w-0 space-y-3 border-0 border-t border-solid border-border px-0 pb-0 pt-3"
-				>
-					<legend className="pe-3 text-sm font-semibold">
-						{t[group.title]}
-					</legend>
-					{group.help && (
-						<p className="m-0 flex items-start gap-2 text-xs leading-relaxed text-muted">
-							<Icon name="lock" className="mt-0.5 size-3.5 shrink-0" />
-							{t[group.help]}
-						</p>
-					)}
-					<div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-						{group.keys.map(field)}
+			{businessProfile ? (
+				<div className="@container">
+					<div className="grid min-w-0 items-start gap-4 @min-[40rem]:grid-cols-[minmax(0,1.28fr)_minmax(0,1fr)]">
+						<Card className="min-w-0 gap-4 border-border p-4 shadow-none sm:p-5">
+							<section
+								className="min-w-0 space-y-4"
+								aria-labelledby="seller-business-details"
+							>
+								<div className="flex items-center gap-2.5">
+									<span className="grid size-9 shrink-0 place-items-center rounded-lg bg-info text-action">
+										<Icon name="store" className="size-4" />
+									</span>
+									<h2
+										id="seller-business-details"
+										className="m-0 text-base font-semibold"
+									>
+										{sellerBusinessCopy[locale].businessDetails}
+									</h2>
+								</div>
+								<div className="grid min-w-0 gap-3 @min-[30rem]:grid-cols-2">
+									{field("display_name")}
+									{field("business_type")}
+									{field(
+										"legal_name",
+										businessProfile.kind === "company" ? "" : "col-span-full",
+									)}
+									{businessProfile.kind === "company" &&
+										field("representative")}
+								</div>
+							</section>
+						</Card>
+						<Card className="min-w-0 gap-4 border-border p-4 shadow-none sm:p-5">
+							<section
+								className="min-w-0 space-y-4"
+								aria-labelledby="seller-business-private"
+							>
+								<div className="flex items-center gap-2.5">
+									<span className="grid size-9 shrink-0 place-items-center rounded-lg bg-info text-action">
+										<Icon name="lock" className="size-4" />
+									</span>
+									<h2
+										id="seller-business-private"
+										className="m-0 text-base font-semibold"
+									>
+										{t.privateInfo}
+									</h2>
+								</div>
+								<div className="grid min-w-0 gap-3">
+									{field("contact_phone")}
+									{field("location")}
+								</div>
+								<p
+									id="seller-business-private-help"
+									className="m-0 border-t border-border pt-3 text-xs leading-relaxed text-muted"
+								>
+									{t.privateInfoHelp}
+								</p>
+							</section>
+						</Card>
 					</div>
-				</fieldset>
-			))}
+				</div>
+			) : (
+				profileGroups.map((group) => (
+					<fieldset
+						key={group.title}
+						className="m-0 min-w-0 space-y-3 border-0 border-t border-solid border-border px-0 pb-0 pt-3"
+					>
+						<legend className="pe-3 text-sm font-semibold">
+							{t[group.title]}
+						</legend>
+						{group.help && (
+							<p className="m-0 flex items-start gap-2 text-xs leading-relaxed text-muted">
+								<Icon name="lock" className="mt-0.5 size-3.5 shrink-0" />
+								{t[group.help]}
+							</p>
+						)}
+						<div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+							{group.keys.map((key) => field(key))}
+						</div>
+					</fieldset>
+				))
+			)}
 			<SettingsActions locale={locale} dirty={dirty}>
 				{onCancel && (
 					<ShadcnButton

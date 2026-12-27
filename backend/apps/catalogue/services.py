@@ -22,6 +22,7 @@ from .models import (
     PriceChange,
     Product,
     ProductImage,
+    ProductVideo,
     SourceRevision,
     Translation,
     TranslationJob,
@@ -77,7 +78,8 @@ def delete_product(actor, pk, version):
         raise PermissionDenied()
     assert_version(item, version)
     product_id = str(item.pk)
-    images = list(item.images.values_list("storage_alias", "key"))
+    assets = list(item.images.values_list("storage_alias", "key"))
+    assets.extend(item.videos.values_list("storage_alias", "key"))
     # Keep the audit trail while removing its foreign keys to the deleted object.
     for event in CatalogueEvent.objects.filter(product=item):
         event.product = None
@@ -93,7 +95,8 @@ def delete_product(actor, pk, version):
         TranslationJob.objects.filter(translation__revision__product=item).delete()
         Translation.objects.filter(revision__product=item).delete()
         PriceChange.objects.filter(product=item).delete()
-        ProductImage.objects.filter(product=item).delete()
+        item.images.all().delete()
+        item.videos.all().delete()
         SourceRevision.objects.filter(product=item).delete()
         item.variants.all().delete()
         item.delete()
@@ -107,7 +110,7 @@ def delete_product(actor, pk, version):
         action="delete",
         reason=f"Deleted product {product_id}",
     )
-    for alias, key in images:
+    for alias, key in assets:
         transaction.on_commit(partial(remove_private_asset, alias, key))
 
 
@@ -179,6 +182,18 @@ def save(actor, pk, data):
     if not any(v["active"] for v in saved):
         fail("body.variants", "required")
     body["variants"] = saved
+    if "video" not in body:
+        # Older editors omit the new field when saving an existing source.
+        from .queries import working_revisions
+        previous = working_revisions(item.revisions).order_by("-number").first()
+        body["video"] = previous.body.get("video") if previous else None
+    if body.get("video"):
+        video_id = str(body["video"])
+        if not item.videos.filter(pk=video_id).exists():
+            fail("body.video", "scope")
+        body["video"] = video_id
+    else:
+        body.pop("video", None)
     image_ids = set()
     for i, image in enumerate(body["images"]):
         key = str(image["id"])
@@ -186,7 +201,7 @@ def save(actor, pk, data):
             fail(f"body.images.{i}", "scope")
         image_ids.add(key)
         image["id"] = key
-        image["alt"] = text(image["alt"], f"body.images.{i}.alt", 200)
+        image["alt"] = text(image.get("alt", ""), f"body.images.{i}.alt", 200, optional=True)
         if image.get("variant") and str(image["variant"]) not in {v["id"] for v in saved}:
             fail(f"body.images.{i}.variant", "scope")
         image["variant"] = str(image["variant"]) if image.get("variant") else None
@@ -214,10 +229,12 @@ def complete(item, revision):
         fail("body.category", "stale_taxonomy")
     if not body["images"]:
         fail("body.images", "required")
-    for ref in body["images"]:
-        image = ProductImage.objects.get(pk=ref["id"], product=item)
+    media = [ProductImage.objects.get(pk=ref["id"], product=item) for ref in body["images"]]
+    if video_id := body.get("video"):
+        media.append(ProductVideo.objects.get(pk=video_id, product=item))
+    for asset in media:
         try:
-            with FileLocation(image.storage_alias, image.key).open() as stream:
+            with FileLocation(asset.storage_alias, asset.key).open() as stream:
                 if not stream.read(1):
                     raise OSError
         except Exception:

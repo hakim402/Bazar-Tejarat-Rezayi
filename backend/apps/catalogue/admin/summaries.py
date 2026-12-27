@@ -1,5 +1,6 @@
 """Readable presentation of retained seller snapshots."""
 
+from django.urls import reverse
 from django.utils.translation import get_language, gettext as _
 from django.utils.html import format_html, format_html_join
 from .helpers import panel_table, panel_note
@@ -48,6 +49,11 @@ def revision_summary(revision):
         [_("Source language"), language_name(body.get("locale"))],
         [_("Brand"), body.get("brand") or "—"],
     ]
+    if video_id := body.get("video"):
+        rows.append([_("Product video"), format_html(
+            '<a class="font-medium text-primary-600 dark:text-primary-500" href="{}" target="_blank" rel="noopener noreferrer">{}</a>',
+            reverse("admin:catalogue_private_video", args=[video_id]), _("Watch product video"),
+        )])
     rows.extend(attributes(body.get("attributes"), body.get("attribute_schema", []), body.get("attribute_labels")))
     content = [panel_table([_("Product detail"), _("Value")], rows, "")]
     variants = body.get("variants", [])

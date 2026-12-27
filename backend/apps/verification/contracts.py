@@ -1,11 +1,12 @@
 from rest_framework import serializers as s
 from .models import CATEGORIES
-from apps.organizations.contracts import StrictSerializer
+from apps.organizations.contracts import BusinessProfileUpdate, StrictSerializer
 
 
 class ApplicationAction(StrictSerializer):
     version = s.IntegerField(min_value=1)
     action = s.ChoiceField(choices=["save", "submit", "revise"])
+    profile = BusinessProfileUpdate(required=False)
     alternative_requests = s.DictField(child=s.CharField(max_length=1000), required=False, default=dict)
 
 
@@ -47,6 +48,7 @@ class CaseData(s.Serializer):
     assigned_to = s.UUIDField(allow_null=True)
     snapshot = s.DictField(child=s.CharField())
     categories = s.ListField(child=s.CharField())
+    checklist_version = s.IntegerField()
     alternative_requests = s.DictField(child=s.CharField())
     accepted_alternatives = s.DictField(child=s.CharField())
     evidence = EvidenceData(many=True)

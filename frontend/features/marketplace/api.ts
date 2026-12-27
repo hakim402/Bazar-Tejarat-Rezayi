@@ -4,7 +4,7 @@ export const marketPath = (locale: Locale, path: string) =>
 	`/api/v1/marketplace/public/${locale}/${path}`;
 export function mediaUrl(path: string) {
 	if (
-		!/^\/api\/v1\/(?:marketplace\/(?:public|seller)\/store-media|catalogue\/images|site\/media)\/[0-9a-f-]{36}\/$/.test(
+		!/^\/api\/v1\/(?:marketplace\/(?:public|seller)\/store-media|catalogue\/(?:images|videos)|site\/media)\/[0-9a-f-]{36}\/$/.test(
 			path,
 		)
 	)

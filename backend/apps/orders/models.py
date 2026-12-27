@@ -558,10 +558,17 @@ class DisputeDecision(models.Model):
         ]
 
 
+REVIEW_CRITERIA = ('product_quality', 'on_time_delivery', 'seller_communication', 'price_fairness')
+
+
 class Review(models.Model):
     order = models.OneToOneField(SellerOrder, primary_key=True, on_delete=models.PROTECT, related_name="review")
     buyer = models.ForeignKey("accounts.Account", on_delete=models.PROTECT, related_name="+")
     rating = models.PositiveSmallIntegerField()
+    product_quality = models.PositiveSmallIntegerField(null=True, blank=True, verbose_name=_('Product quality'))
+    on_time_delivery = models.PositiveSmallIntegerField(null=True, blank=True, verbose_name=_('On time delivery'))
+    seller_communication = models.PositiveSmallIntegerField(null=True, blank=True, verbose_name=_('Seller communication'))
+    price_fairness = models.PositiveSmallIntegerField(null=True, blank=True, verbose_name=_('Price fairness'))
     text = models.CharField(max_length=2000)
     language = models.CharField(max_length=8)
     state = models.CharField(
@@ -578,6 +585,19 @@ class Review(models.Model):
             models.CheckConstraint(
                 condition=Q(rating__gte=1, rating__lte=5, state__in=["pending", "withdrawn", "approved", "rejected"]),
                 name="orders_review_values",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(**{f"{field}__isnull": True for field in REVIEW_CRITERIA})
+                    | Q(**{
+                        lookup: value
+                        for field in REVIEW_CRITERIA
+                        for lookup, value in (
+                            (f"{field}__isnull", False), (f"{field}__gte", 1), (f"{field}__lte", 5)
+                        )
+                    })
+                ),
+                name="orders_review_criteria",
             )
         ]
         indexes = [models.Index(fields=["state", "-created_at", "order"], name="orders_review_queue")]

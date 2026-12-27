@@ -13,7 +13,7 @@ import { communicationCopy } from "../../../../../../features/messaging/copy";
 import { sellerSalesCopy } from "../../../../../../lib/i18n/seller-sales";
 import { sellerSettingsCopy } from "../../../../../../lib/i18n/seller-settings";
 import { sellerProductsCopy } from "../../../../../../lib/i18n/seller-products";
-import { sellerBusinessCopy } from "../../../../../../lib/i18n/seller-business";
+import { storefrontSetupCopy } from "@/features/marketplace/storefront-setup-copy";
 import {
 	businessSettingsDestinations,
 	settingsDestinations,
@@ -351,7 +351,7 @@ export function SellerNavigation({
 			icon: "team",
 			collapsible: true,
 			links: [
-				["organizations", sellerBusinessCopy[locale].title, "team"],
+				["organizations", storefrontSetupCopy[locale].verification, "team"],
 				...businessSettingsDestinations.map(
 					(item): [string, string, IconName] => [
 						item.path,

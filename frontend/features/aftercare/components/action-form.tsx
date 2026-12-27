@@ -34,6 +34,8 @@ import {
 	versionOf,
 	type Draft,
 } from "../draft";
+import { Star } from "lucide-react";
+import { reviewCriteria, reviewLabels } from "../review-criteria";
 import { validEvidence } from "../validation";
 import type { Context, Domain, Mode, Reviewed, Workspace } from "../types";
 import { DecreaseLines } from "./line-editor";
@@ -277,7 +279,7 @@ export function AftercareActionForm({
 	if (
 		!modes.length &&
 		!available &&
-		!draft.rating &&
+		!Object.keys(draft.ratings).length &&
 		!draft.text &&
 		!draft.reason &&
 		!draft.target &&
@@ -552,45 +554,35 @@ export function AftercareActionForm({
 							{t.reviewNote}
 						</p>
 					)}
-					{mode === "review_submit" &&
-						(isSeller ? (
-							<div className={labelClass}>
-								<Label htmlFor={`${uid}-rating`}>{t.reviewRating}</Label>
-								<NativeSelect
-									id={`${uid}-rating`}
-									className={control}
-									value={draft.rating}
-									onChange={(event) => patch({ rating: event.target.value })}
-								>
-									<NativeSelectOption value="">—</NativeSelectOption>
-									{[1, 2, 3, 4, 5].map((value) => (
-										<NativeSelectOption key={value} value={value}>
-											{value}/5
-										</NativeSelectOption>
-									))}
-								</NativeSelect>
-							</div>
-						) : (
-							<BuyerField label={t.reviewRating} htmlFor={`${uid}-rating`}>
-								<NativeSelect
-									id={`${uid}-rating`}
-									aria-label={t.reviewRating}
-									value={draft.rating}
-									onChange={(event) => patch({ rating: event.target.value })}
-								>
-									<NativeSelectOption value="">—</NativeSelectOption>
-									{[1, 2, 3, 4, 5].map((value) => (
-										<NativeSelectOption key={value} value={value}>
-											{value}/5
-										</NativeSelectOption>
-									))}
-								</NativeSelect>
-							</BuyerField>
-						))}
+					{mode === "review_submit" && (
+						<div className="divide-y divide-border">
+							{reviewCriteria.map((key, index) => (
+								<fieldset key={key} className="m-0 flex min-w-0 flex-wrap items-center justify-between gap-2 border-0 p-0 py-2">
+									<legend className="sr-only">{reviewLabels[locale][index]}</legend>
+									<span aria-hidden="true" className="text-sm font-medium">{reviewLabels[locale][index]}</span>
+									<div className="flex gap-1">
+										{[1, 2, 3, 4, 5].map((score) => (
+											<label key={score} className="grid size-9 cursor-pointer place-items-center rounded-md focus-within:ring-2 focus-within:ring-action">
+												<input
+													type="radio"
+													name={`${uid}-${key}`}
+													aria-label={`${score}/5`}
+													className="sr-only"
+													checked={draft.ratings[key] === score}
+													onChange={() => patch({ ratings: { ...draft.ratings, [key]: score } })}
+												/>
+												<Star aria-hidden="true" className={cn("size-5", score <= (draft.ratings[key] ?? 0) ? "fill-current text-action" : "text-muted")} />
+											</label>
+										))}
+									</div>
+								</fieldset>
+							))}
+						</div>
+					)}
 					{mode === "review_submit" || mode === "dispute_respond" ? (
 						isSeller ? (
 							<label className={labelClass}>
-								{mode === "review_submit" ? t.reviewText : t.disputeResponse}
+								{mode === "review_submit" ? reviewLabels[locale][4] : t.disputeResponse}
 								<Textarea
 									className={control}
 									dir="auto"
@@ -603,7 +595,7 @@ export function AftercareActionForm({
 						) : (
 							<BuyerField
 								label={
-									mode === "review_submit" ? t.reviewText : t.disputeResponse
+									mode === "review_submit" ? reviewLabels[locale][4] : t.disputeResponse
 								}
 								htmlFor={`${uid}-text`}
 							>

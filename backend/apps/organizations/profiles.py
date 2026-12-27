@@ -10,7 +10,7 @@ PROFILE_FIELDS = ("display_name", *MATERIAL)
 
 
 def snapshot(profile):
-    return {field: getattr(profile, field) for field in PROFILE_FIELDS}
+    return {**{field: getattr(profile, field) for field in PROFILE_FIELDS}, **profile.registration}
 
 
 def current_case(profile):
@@ -54,6 +54,8 @@ def create_profile(actor, data):
         {"individual", "company"} if actor.context == "seller" else {"business"} if actor.context == "buyer" else set()
     ):
         raise ValidationError({"kind": ["Invalid profile for this account context."]})
+    if actor.context != "seller" and "registration" in data:
+        raise ValidationError({"registration": ["This section is for sellers."]})
     try:
         with transaction.atomic():
             profile = BusinessProfile.objects.create(account=account, **data)
@@ -61,7 +63,9 @@ def create_profile(actor, data):
         raise ValidationError({"kind": ["This profile already exists."]}) from None
     if profile.kind == "company":
         Membership.objects.create(company=profile, account=account, is_owner=True, bundles=list(BUNDLES))
-    ReviewCase.objects.create(profile=profile, snapshot=snapshot(profile))
+    ReviewCase.objects.create(
+        profile=profile, snapshot=snapshot(profile), checklist_version=2 if actor.context == "seller" and "registration" in data else 1,
+    )
     event(actor, "business_profile_created", profile, after="draft")
     return profile
 
@@ -70,9 +74,13 @@ def next_revision(profile):
     previous = current_case(profile)
     profile.revision += 1
     profile.save(update_fields=["revision"])
-    case = ReviewCase.objects.create(profile=profile, revision=profile.revision, snapshot=snapshot(profile))
+    case = ReviewCase.objects.create(
+        profile=profile, revision=profile.revision, snapshot=snapshot(profile),
+        checklist_version=1 if profile.kind == "business" else 2,
+    )
+    from apps.verification.services import categories
     # Shared immutable storage references preserve previous evidence; replacements never overwrite bytes.
-    for evidence in previous.evidence.all():
+    for evidence in previous.evidence.filter(category__in=categories(profile, case)):
         evidence.pk = None
         evidence.case = case
         evidence.save()
@@ -85,7 +93,14 @@ def update_profile(actor, pk, data):
     manage_profile(profile, actor)
     assert_version(profile, data.pop("version"))
     case = current_case(profile)
-    material_change = any(getattr(profile, field) != data.get(field, getattr(profile, field)) for field in PROFILE_FIELDS)
+    if "registration" in data:
+        if profile.kind == "business":
+            raise ValidationError({"registration": ["This section is for sellers."]})
+        data["registration"] = {**profile.registration, **data["registration"]}
+    material_change = any(
+        getattr(profile, field) != data.get(field, getattr(profile, field))
+        for field in (*PROFILE_FIELDS, "registration")
+    )
     if material_change and case.status in {"submitted", "under_review"}:
         from .access import Conflict
         raise Conflict("Start a new revision before editing the pending application.")

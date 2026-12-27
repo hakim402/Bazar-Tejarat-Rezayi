@@ -18,7 +18,7 @@ class CatalogueCreate(s.Serializer):
 
 class CatalogueImageRef(s.Serializer):
     id = s.UUIDField()
-    alt = s.CharField(max_length=200)
+    alt = s.CharField(max_length=200, allow_blank=True, required=False)
     variant = s.UUIDField(required=False, allow_null=True)
 
 
@@ -44,6 +44,17 @@ class CatalogueBody(s.Serializer):
     attributes = s.JSONField(default=dict)
     variants = CatalogueVariantInput(many=True, max_length=40, allow_empty=False)
     images = CatalogueImageRef(many=True, max_length=12)
+    video = s.UUIDField(required=False, allow_null=True)
+
+
+class CatalogueVideo(s.Serializer):
+    id = s.UUIDField()
+    duration_ms = s.IntegerField()
+    url = s.CharField()
+
+
+class CatalogueVideoUpload(CatalogueVideo):
+    version = s.IntegerField()
 
 
 class CatalogueSave(s.Serializer):
@@ -123,6 +134,7 @@ class CatalogueDetail(s.Serializer):
     published = s.UUIDField(allow_null=True)
     revisions = CatalogueRevision(many=True)
     images = s.ListField(child=s.JSONField())
+    videos = CatalogueVideo(many=True)
     prices = s.ListField(child=s.JSONField())
     price_history = s.ListField(child=s.JSONField())
     translations = s.ListField(child=s.JSONField())

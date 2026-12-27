@@ -1,3 +1,6 @@
+from decimal import Decimal, InvalidOperation
+
+from django.utils import timezone
 from rest_framework import serializers as s
 from apps.foundation.contracts import LOCALES
 from .models import BUNDLES, BusinessProfile
@@ -11,6 +14,38 @@ class StrictSerializer(s.Serializer):
         return super().to_internal_value(data)
 
 
+class RegistrationFields(StrictSerializer):
+    first_name = s.CharField(max_length=75, allow_blank=True, required=False)
+    last_name = s.CharField(max_length=75, allow_blank=True, required=False)
+    gender = s.ChoiceField(choices=["", "male", "female", "other", "prefer_not_to_say"], allow_blank=True, required=False)
+    birth_date = s.DateField(required=False, allow_null=True)
+    preferred_language = s.ChoiceField(choices=LOCALES, allow_blank=True, required=False)
+    about = s.CharField(max_length=2000, allow_blank=True, required=False)
+    public_latitude = s.CharField(max_length=20, allow_blank=True, required=False)
+    public_longitude = s.CharField(max_length=20, allow_blank=True, required=False)
+
+    def validate(self, values):
+        if "birth_date" in values:
+            birth_date = values["birth_date"]
+            if birth_date and birth_date > timezone.localdate():
+                raise s.ValidationError({"birth_date": ["Choose a date in the past."]})
+            values["birth_date"] = birth_date.isoformat() if birth_date else ""
+        lat = values.get("public_latitude", "")
+        lng = values.get("public_longitude", "")
+        if bool(lat) != bool(lng):
+            raise s.ValidationError({"public_latitude": ["Enter latitude and longitude together."]})
+        if lat:
+            for key, limit in (("public_latitude", 90), ("public_longitude", 180)):
+                try:
+                    number = Decimal(values[key])
+                    if not number.is_finite() or abs(number) > limit:
+                        raise InvalidOperation()
+                    values[key] = format(number.quantize(Decimal("0.000001")), "f")
+                except InvalidOperation:
+                    raise s.ValidationError({key: ["Enter a valid coordinate."]}) from None
+        return values
+
+
 class ProfileFields(StrictSerializer):
     display_name = s.CharField(max_length=150)
     legal_name = s.CharField(max_length=200, allow_blank=True, required=False)
@@ -22,10 +57,12 @@ class ProfileFields(StrictSerializer):
 
 class ProfileCreate(ProfileFields):
     kind = s.ChoiceField(choices=BusinessProfile.Kind.values)
+    registration = RegistrationFields(required=False)
 
 
 class BusinessProfileUpdate(ProfileFields):
     version = s.IntegerField(min_value=1)
+    registration = RegistrationFields(required=False)
 
 
 class InvitationCreate(StrictSerializer):
@@ -103,6 +140,7 @@ class TransferData(s.Serializer):
 
 
 class ProfileData(ProfileFields):
+    registration = s.DictField(child=s.CharField(), required=False)
     id = s.UUIDField()
     kind = s.CharField()
     version = s.IntegerField()

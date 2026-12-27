@@ -14,6 +14,7 @@ urlpatterns = [
     path("public/<str:locale>/stores/<uuid:pk>/reviews/summary/", v.StoreReviewSummary.as_view()),
     path("public/<str:locale>/sitemap/", v.Sitemap.as_view()),
     path("public/store-media/<uuid:pk>/", v.PublicMedia.as_view()),
+    path("buyer/stores/<uuid:pk>/follow/", v.BuyerStoreFollow.as_view()),
     path("seller/stores/", v.SellerProfiles.as_view()),
     path("seller/stores/<uuid:pk>/", v.SellerStore.as_view()),
     path("seller/stores/<uuid:pk>/actions/", v.SellerAction.as_view()),

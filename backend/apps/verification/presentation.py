@@ -26,7 +26,8 @@ def case_data(case, *, staff=False):
     return queue_item(case) | {
         "snapshot": case.snapshot,
         "reason": case.reason,
-        "categories": categories(case.profile),
+        "categories": categories(case.profile, case),
+        "checklist_version": case.checklist_version,
         "alternative_requests": case.alternative_requests,
         "accepted_alternatives": case.accepted_alternatives,
         "evidence": list(case.evidence.values("id", "category", "content_type", "size")),

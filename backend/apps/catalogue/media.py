@@ -10,7 +10,7 @@ from django.core.files.storage import storages
 from django.db import transaction
 from django.http import JsonResponse
 from PIL import Image, ImageOps, UnidentifiedImageError
-from rest_framework.exceptions import APIException
+from rest_framework.exceptions import APIException, PermissionDenied
 from apps.foundation.errors import error_data
 from apps.foundation.observability import log_failure
 from apps.organizations.access import assert_version
@@ -21,6 +21,7 @@ from .validation import fail
 
 MAX_BYTES = 8 * 1024 * 1024
 REQUEST_LIMIT = MAX_BYTES + 128 * 1024
+PRODUCT_PHOTO_EDGE = 1600
 
 
 class StorageUnavailable(APIException):
@@ -35,7 +36,7 @@ class CatalogueRequestLimitMiddleware:
 
     def __call__(self, request):
         if request.method in {"POST", "PATCH"} and request.path.startswith(("/api/v1/catalogue/", "/api/v1/marketplace/")):
-            upload = re.search(r"/(?:products/[0-9a-f-]+/images|seller/stores/[0-9a-f-]+/uploads)/$", request.path)
+            upload = re.search(r"/(?:products/[0-9a-f-]+/(?:images|videos)|seller/stores/[0-9a-f-]+/uploads)/$", request.path)
             limit = REQUEST_LIMIT if upload else 256 * 1024
             try:
                 size = int(request.META.get("CONTENT_LENGTH") or 0)
@@ -50,16 +51,14 @@ class CatalogueRequestLimitMiddleware:
         return self.get_response(request)
 
 
-def decode(upload):
-    if not upload or upload.size > MAX_BYTES:
-        fail("file", "image_size")
-    data = upload.read(MAX_BYTES + 1)
-    if len(data) > MAX_BYTES:
+def decode(upload, *, max_edge=None):
+    if not upload or not 0 < upload.size <= MAX_BYTES:
         fail("file", "image_size")
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
-            with Image.open(io.BytesIO(data)) as source:
+            upload.seek(0)
+            with Image.open(upload) as source:
                 if (
                     source.format not in {"JPEG", "PNG", "WEBP"}
                     or source.width * source.height > 20000000
@@ -68,35 +67,36 @@ def decode(upload):
                 ):
                     fail("file", "image_dimensions")
                 source.verify()
-            with Image.open(io.BytesIO(data)) as source:
-                source.load()
-                image = ImageOps.exif_transpose(source).convert("RGB")
-                # Rebuild pixels: strips EXIF, comments and all source metadata.
-                clean = Image.new("RGB", image.size)
-                clean.paste(image)
+            upload.seek(0)
+            with Image.open(upload) as source:
+                if max_edge:
+                    source.thumbnail((max_edge, max_edge), Image.Resampling.LANCZOS)
+                ImageOps.exif_transpose(source, in_place=True)
+                image = source if source.mode == "RGB" else source.convert("RGB")
+                image.info.clear()
                 result = io.BytesIO()
-                clean.save(result, format="JPEG", quality=88)
-                return result.getvalue(), clean.width, clean.height
+                image.save(result, format="JPEG", quality=88)
+                return result.getvalue(), image.width, image.height
     except (OSError, ValueError, UnidentifiedImageError, Image.DecompressionBombWarning, Image.DecompressionBombError):
         fail("file", "image_type")
 
 
 def upload(actor, pk, version, file):
+    if actor.context != "seller":
+        raise PermissionDenied()
+    item = access.resource(actor, pk)
+    assert_version(item, version)
+    if item.images.count() >= 100:
+        fail("file", "image_count")
     # Storage writes cannot roll back with SQL. Retire only this operation's newly written key on failure.
     stored_key = None
     requested_key = None
     backend = None
     try:
+        data, width, height = decode(file, max_edge=PRODUCT_PHOTO_EDGE)
         with transaction.atomic():
             item = access.resource(actor, pk, lock=True)
-            if actor.context != "seller":
-                from rest_framework.exceptions import PermissionDenied
-
-                raise PermissionDenied()
             assert_version(item, version)
-            if item.images.count() >= 100:
-                fail("file", "image_count")
-            data, width, height = decode(file)
             alias = settings.CATALOGUE_STORAGE_ALIAS
             if alias not in {"catalogue_local", "catalogue_s3"}:
                 raise StorageUnavailable()

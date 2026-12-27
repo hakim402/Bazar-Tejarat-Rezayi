@@ -171,6 +171,24 @@ class ProductImage(models.Model):
         return super().save(*args, **kwargs)
 
 
+class ProductVideo(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="videos")
+    storage_alias = models.CharField(max_length=32)
+    key = models.CharField(max_length=200)
+    duration_ms = models.PositiveIntegerField()
+    size = models.PositiveIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(duration_ms__gte=1, duration_ms__lte=60000),
+                name="catalogue_video_duration",
+            ),
+        ]
+
+
 class PriceChange(models.Model):
     product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="price_history")
     variant = models.ForeignKey(Variant, on_delete=models.PROTECT)

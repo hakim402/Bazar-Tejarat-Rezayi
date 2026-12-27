@@ -21,6 +21,7 @@ class BusinessProfile(models.Model):
     contact_phone = models.CharField(max_length=40, blank=True)
     location = models.CharField(max_length=500, blank=True)
     representative = models.CharField(max_length=200, blank=True)
+    registration = models.JSONField(default=dict, blank=True)
     version = models.PositiveIntegerField(default=1)
     revision = models.PositiveIntegerField(default=1)
     effective_case = models.ForeignKey("verification.ReviewCase", null=True, blank=True, on_delete=models.PROTECT, related_name="+")

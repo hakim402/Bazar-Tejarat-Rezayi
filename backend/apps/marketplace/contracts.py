@@ -1,4 +1,6 @@
 from rest_framework import serializers as s
+from apps.catalogue.contracts import CatalogueVideo
+from apps.orders.contracts import ReviewCriteria
 from apps.accounts.api.contracts import StrictSerializer
 from apps.foundation.contracts import LOCALES
 
@@ -22,6 +24,15 @@ class MarketplaceReviewSummary(s.Serializer):
     average = s.CharField(allow_null=True)
 
 
+class StoreFollowState(StrictSerializer):
+    following = s.BooleanField()
+
+
+class ShopPin(s.Serializer):
+    latitude = s.CharField()
+    longitude = s.CharField()
+
+
 class MarketplaceStore(s.Serializer):
     id = s.UUIDField()
     name = s.CharField()
@@ -36,6 +47,9 @@ class MarketplaceStore(s.Serializer):
     featured = s.BooleanField()
     verified_business = s.BooleanField()
     contacts = MarketplaceContact(many=True, required=False)
+    approved_at = s.DateTimeField(required=False, allow_null=True)
+    shop_pin = ShopPin(required=False)
+    trade_history = s.CharField(required=False, allow_blank=True)
     review_summary = MarketplaceReviewSummary(required=False)
     logo = MarketplaceAsset(allow_null=True)
     banner = MarketplaceAsset(allow_null=True)
@@ -78,6 +92,7 @@ class MarketplaceProduct(s.Serializer):
     body = MarketplaceBody()
     variants = MarketplaceVariant(many=True)
     images = MarketplaceAsset(many=True)
+    video = CatalogueVideo(required=False)
     store = MarketplaceStore()
 
 
@@ -138,7 +153,8 @@ class MarketplaceReview(s.Serializer):
     # Public names come only from an approved snapshot and a buyer has none, so the row
     # discloses the participant role only. The review PK is its order UUID: never expose it.
     reviewer = s.ChoiceField(choices=["buyer"])
-    rating = s.IntegerField(min_value=1, max_value=5)
+    rating = s.FloatField(min_value=1, max_value=5)
+    criteria = ReviewCriteria(allow_null=True)
     text = s.CharField()
     language = s.ChoiceField(choices=LOCALES)
     created_at = s.DateTimeField()

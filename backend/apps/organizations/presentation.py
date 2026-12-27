@@ -39,6 +39,8 @@ def profile_data(profile, actor):
     }
     if can_manage:
         result.update({key: getattr(profile, key) for key in PROFILE_FIELDS})
+        if profile.kind != "business":
+            result['registration'] = profile.registration
     return result
 
 

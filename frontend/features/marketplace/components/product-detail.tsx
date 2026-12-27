@@ -229,6 +229,7 @@ export function ProductDetail({
 					>
 						<ProductGallery
 							images={product.images}
+							video={product.video}
 							locale={locale}
 							activeId={imageId ?? variantImage?.id}
 							onSelect={setImageId}

@@ -11,6 +11,15 @@ def image_url(image_id, context=None):
     return f"/api/v1/catalogue/{context + '/' if context else ''}images/{image_id}/"
 
 
+def video_data(video, context=None):
+    prefix = f"{context}/" if context else ""
+    return {
+        "id": video.pk,
+        "duration_ms": video.duration_ms,
+        "url": f"/api/v1/catalogue/{prefix}videos/{video.pk}/",
+    }
+
+
 def working_revisions(queryset):
     discarded = CatalogueEvent.objects.filter(action="discard", revision_id=OuterRef("pk"))
     return queryset.exclude(Exists(discarded))
@@ -36,6 +45,7 @@ def detail(actor, pk):
             {"id": i.pk, "width": i.width, "height": i.height, "url": image_url(i.pk, actor.context)}
             for i in item.images.order_by("created_at")
         ],
+        "videos": [video_data(v, actor.context) for v in item.videos.order_by("-created_at")],
         "prices": [
             {
                 "id": v.pk,
@@ -123,7 +133,10 @@ def public(pk, locale):
         "source_fallback": resolved != locale,
         "body": projection,
         "variants": variants,
-        "images": [{**row, "url": image_url(row["id"])} for row in body["images"]],
+        "images": [
+            {**row, "alt": row.get("alt") or body["title"], "url": image_url(row["id"])}
+            for row in body["images"]
+        ],
     }
 
 

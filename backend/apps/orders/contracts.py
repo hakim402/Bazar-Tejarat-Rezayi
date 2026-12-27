@@ -319,12 +319,25 @@ class DisputeDecisionCommand(Strict):
         return safe_text(value)
 
 
+class ReviewCriteria(Strict):
+    product_quality = s.IntegerField(min_value=1, max_value=5)
+    on_time_delivery = s.IntegerField(min_value=1, max_value=5)
+    seller_communication = s.IntegerField(min_value=1, max_value=5)
+    price_fairness = s.IntegerField(min_value=1, max_value=5)
+
+
 class ReviewSubmitCommand(Strict):
     command_id = s.UUIDField()
     version = s.IntegerField(min_value=0)
-    rating = s.IntegerField(min_value=1, max_value=5)
+    rating = s.IntegerField(min_value=1, max_value=5, required=False)
+    criteria = ReviewCriteria(required=False)
     text = s.CharField(max_length=2000)
     language = s.ChoiceField(choices=["fa-AF", "en", "ps", "ar"])
+
+    def validate(self, attrs):
+        if ("criteria" in attrs) == ("rating" in attrs):
+            raise s.ValidationError("Provide the four criteria or a legacy overall rating.")
+        return attrs
 
     def validate_text(self, value):
         return safe_text(value)

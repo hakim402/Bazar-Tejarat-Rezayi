@@ -1,10 +1,18 @@
 "use client";
+import { sellerFeatureCopy } from "@/features/marketplace/seller-feature-copy";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { ExternalLink } from "lucide-react";
+import { ChevronDown, ExternalLink, ShieldCheck, Upload } from "lucide-react";
 import toast from "react-hot-toast";
 import { Button } from "@/components/shadcn/button";
+import { Card } from "@/components/shadcn/card";
+import {
+	Collapsible,
+	CollapsibleContent,
+	CollapsibleTrigger,
+} from "@/components/shadcn/collapsible";
+import { storefrontSetupCopy } from "@/features/marketplace/storefront-setup-copy";
 import { Checkbox } from "@/components/shadcn/checkbox";
 import { Input } from "@/components/shadcn/input";
 import { Label } from "@/components/shadcn/label";
@@ -18,7 +26,6 @@ import {
 	BusinessDialog,
 	useSettingsGuard,
 } from "@/components/accounts/seller-settings-ui";
-import { DashboardCard, cardClass } from "@/components/ui/dashboard-card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Icon } from "@/components/ui/icon";
 import { StatusBadge, statusVariant } from "@/components/ui/status-badge";
@@ -54,12 +61,44 @@ const blank = (locale: Locale): StoreBody => ({
 	logo: null,
 	banner: null,
 });
+function StoreDisclosure({
+	title,
+	children,
+	invalid = false,
+}: {
+	title: string;
+	children: React.ReactNode;
+	invalid?: boolean;
+}) {
+	return (
+		<Collapsible key={String(invalid)} defaultOpen={invalid}>
+			<CollapsibleTrigger asChild>
+				<Button
+					type="button"
+					variant="ghost"
+					className="group min-h-11 w-full justify-between rounded-lg border border-border bg-surface px-4 text-sm font-semibold"
+				>
+					{title}
+					<ChevronDown
+						className="size-4 group-data-[state=open]:rotate-180"
+						aria-hidden="true"
+					/>
+				</Button>
+			</CollapsibleTrigger>
+			<CollapsibleContent className="min-w-0 space-y-3 rounded-b-lg border border-t-0 border-border bg-surface p-4">
+				{children}
+			</CollapsibleContent>
+		</Collapsible>
+	);
+}
+
 const contactChannels = Object.keys(storeContactLabels) as ContactChannel[];
 const storeFields = [
 	...contactChannels,
 	"source_locale",
 	"editions",
 	"description",
+	"trade_history",
 	"logo_alt",
 	"banner_alt",
 	"country",
@@ -125,6 +164,7 @@ function StoreEditor({ locale, id }: { locale: Locale; id: string }) {
 	const t = marketplaceCopy[locale],
 		copy = sellerBusinessSettingsCopy[locale],
 		common = sellerSettingsCopy[locale],
+		setup = storefrontSetupCopy[locale],
 		router = useRouter();
 	const [profiles, setProfiles] = useState<StoreProfiles | null>(null),
 		[item, setItem] = useState<PrivateStore | null>(null),
@@ -138,14 +178,15 @@ function StoreEditor({ locale, id }: { locale: Locale; id: string }) {
 		[reload, setReload] = useState(0),
 		[profilesLoading, setProfilesLoading] = useState(true),
 		[profilesError, setProfilesError] = useState(false),
-		[imagesOpen, setImagesOpen] = useState(false),
 		[fields, setFields] = useState<string[]>([]);
 	const requestOwner = useRef<object | null>(null);
 	const dirty = !!body && JSON.stringify(body) !== baseline;
 	const { choose, feedback } = useSettingsGuard(locale, dirty);
 	const fieldInvalid = (field: string) =>
 		fields.includes(field) ||
-		(["description", "logo_alt", "banner_alt"].includes(field) &&
+		(["description", "trade_history", "logo_alt", "banner_alt"].includes(
+			field,
+		) &&
 			fields.includes("editions"));
 	const fieldFeedback = (field: string) =>
 		fieldInvalid(field) ? (
@@ -245,7 +286,6 @@ function StoreEditor({ locale, id }: { locale: Locale; id: string }) {
 			setBaseline("");
 			setProfiles(null);
 			setNotice("");
-			setImagesOpen(false);
 		}
 		setFields(safeStoreFields(cause));
 		const message =
@@ -391,13 +431,13 @@ function StoreEditor({ locale, id }: { locale: Locale; id: string }) {
 			? current.revisions.find(
 					(row) => row.id === current.published && row.current_business,
 				)
-			: undefined,
-		logoImage = current?.media.find((image) => image.id === body?.logo);
+			: undefined;
 	const stateLabel = (state: string) => t[state as "draft"] || state;
 	const labels: Record<string, string> = {
 		source_locale: t.source,
 		editions: copy.publicInformation,
 		description: t.description,
+		trade_history: sellerFeatureCopy[locale].trade,
 		logo_alt: t.logo_alt,
 		banner_alt: t.banner_alt,
 		country: t.country,
@@ -434,24 +474,53 @@ function StoreEditor({ locale, id }: { locale: Locale; id: string }) {
 			)}
 		</>
 	);
+	const hasProfiles = !!profiles?.results.length;
+	const needsVerification = !!profiles && !hasProfiles && !profilesLoading;
 	return (
-		<SettingsPage
-			locale={locale}
-			page="settings/store"
-			actions={
-				<div className="min-w-0 space-y-1.5">
-					<Label
-						htmlFor="store-business"
-						className="text-sm font-medium text-muted"
-					>
+		<section
+			className="mx-auto w-full max-w-6xl space-y-4"
+			data-testid="store-settings"
+			aria-busy={busy || loading || profilesLoading}
+		>
+			<header className="space-y-2 text-center">
+				<h1 className="m-0 text-page-title font-bold">{common.store}</h1>
+				{!needsVerification && (
+					<p className="m-0 text-sm text-muted">{setup.intro}</p>
+				)}
+			</header>
+			{feedback}
+			{(loading || profilesLoading || busy) && (
+				<p role="status" className="m-0 text-sm text-muted">
+					{common.loading}
+				</p>
+			)}
+			{profilesError && (
+				<p role="alert" className="m-0 text-sm text-danger">
+					{copy.profilesFailed}
+				</p>
+			)}
+			{needsVerification && (
+				<Card className="mx-auto mt-6 max-w-xl items-center gap-3 border-border px-5 py-8 text-center shadow-none">
+					<ShieldCheck className="size-8 text-action" aria-hidden="true" />
+					<h2 className="m-0 text-lg font-semibold">{setup.verifyTitle}</h2>
+					<p className="m-0 text-sm text-muted">{setup.verifyHelp}</p>
+					<Button asChild size="sm" className="mt-1">
+						<Link href={sellerHref(locale, "organizations")}>
+							{setup.verification}
+						</Link>
+					</Button>
+				</Card>
+			)}
+			{hasProfiles && (
+				<div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3">
+					<Label htmlFor="store-business" className="text-sm font-medium">
 						{common.businessScope}
 					</Label>
 					<NativeSelect
 						id="store-business"
-						aria-label={t.selectStore}
 						value={id}
 						disabled={busy || loading || profilesLoading}
-						className="rounded-lg bg-surface shadow-none"
+						className="w-full max-w-64 rounded-lg bg-surface shadow-none"
 						onChange={(event) => {
 							if (requestOwner.current || loading || profilesLoading) return;
 							const value = event.target.value;
@@ -468,244 +537,62 @@ function StoreEditor({ locale, id }: { locale: Locale; id: string }) {
 							</NativeSelectOption>
 						))}
 					</NativeSelect>
+					{latest && (
+						<StatusBadge variant={statusVariant(latest.state)}>
+							{stateLabel(latest.state)}
+						</StatusBadge>
+					)}
 				</div>
-			}
-		>
-			<div
-				className="space-y-4"
-				data-testid="store-settings"
-				aria-busy={busy || loading || profilesLoading}
-			>
-				{feedback}
-				{(loading || profilesLoading || busy) && (
-					<p role="status" className="m-0 text-sm text-muted">
-						{common.loading}
-					</p>
-				)}
-				{profilesError && (
-					<p
-						role="alert"
-						className="m-0 rounded-xl border border-solid border-danger/30 bg-surface p-4 text-sm text-danger"
-					>
-						{copy.profilesFailed}
-					</p>
-				)}
-				{profiles && !profiles.results.length && (
-					<EmptyState icon="store" title={t.noEligible} />
-				)}
-				{!id && !loading && !profilesLoading && !!profiles?.results.length && (
-					<EmptyState icon="store" title={copy.selectedRequired} />
-				)}
-				{!imagesOpen && mutationFeedback}
-				{(!current || !body) && (
-					<Button
-						variant="secondary"
-						disabled={busy || loading || profilesLoading}
-						onClick={reloadCurrent}
-					>
-						{common.reload}
-					</Button>
-				)}
-				{current && body && (
-					<>
-						<div className="min-w-0 overflow-hidden rounded-card border border-transparent bg-surface shadow-card dark:border-border">
-							<div className="h-1 bg-primary" aria-hidden="true" />
-							<div className="flex min-w-0 items-start gap-4 p-4 desktop:p-6">
-								{logoImage ? (
-									<span className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-solid border-border bg-page">
-										<Asset
-											asset={{
-												...logoImage,
-												alt: edition?.logo_alt || "",
-											}}
-											className="size-14 object-contain"
-											loading="eager"
-										/>
-									</span>
-								) : (
-									<span
-										className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-primary text-on-primary"
-										aria-hidden="true"
-									>
-										<Icon name="store" className="size-6" />
-									</span>
-								)}
-								<div className="min-w-0 flex-1 space-y-1.5">
-									<h2 className="m-0 wrap-anywhere text-lg font-bold sm:text-xl">
-										<bdi>{current.name}</bdi>
-									</h2>
-									<div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-										<StatusBadge
-											variant={statusVariant(latest?.state ?? "")}
-											className="shrink-0"
-										>
-											<span className="sr-only">{t.status}: </span>
-											{latest ? stateLabel(latest.state) : copy.noRevision}
-										</StatusBadge>
-										<StatusBadge
-											variant={current.premium_active ? "success" : "neutral"}
-										>
-											{current.premium_active ? t.paidShop : t.freeShop}
-										</StatusBadge>
-										{published && (
-											<span className="text-xs text-muted">
-												{t.publishedVersion}{" "}
-												<bdi>{published.number.toLocaleString(locale)}</bdi>
-											</span>
-										)}
-										<span className="text-xs text-muted">
-											{t.version}:{" "}
-											<bdi>{current.version.toLocaleString(locale)}</bdi>
-										</span>
-									</div>
-								</div>
-							</div>
-							<div className="flex flex-wrap items-center gap-1.5 border-t border-solid border-border px-4 py-3 desktop:px-6">
-								<BusinessDialog
-									locale={locale}
-									title={copy.draftPreview}
-									description={copy.draftPreviewHelp}
-									trigger={
-										<Button
-											type="button"
-											variant="ghost"
-											size="sm"
-											className="min-h-11 sm:min-h-8"
-										>
-											<Icon name="eye" className="size-4" />
-											{copy.draftPreview}
-										</Button>
-									}
-								>
-									<Preview body={body} locale={locale} media={current.media} />
-								</BusinessDialog>
-								<BusinessDialog
-									locale={locale}
-									title={t.publishedVersion}
-									trigger={
-										<Button
-											type="button"
-											variant="ghost"
-											size="sm"
-											className="min-h-11 sm:min-h-8"
-										>
-											<Icon name="check-circle" className="size-4" />
-											{t.publishedVersion}
-										</Button>
-									}
-								>
-									{published ? (
-										<Preview
-											body={published.body as StoreBody}
-											locale={locale}
-											media={current.media}
-										/>
-									) : (
-										<p className="m-0 text-sm text-muted">{t.noAbout}</p>
-									)}
-								</BusinessDialog>
-								<BusinessDialog
-									locale={locale}
-									title={t.history}
-									trigger={
-										<Button
-											type="button"
-											variant="ghost"
-											size="sm"
-											className="min-h-11 sm:min-h-8"
-										>
-											<Icon name="history" className="size-4" />
-											{t.history}
-										</Button>
-									}
-								>
-									{current.revisions.length ? (
-										<ol className="m-0 list-none divide-y divide-border p-0">
-											{current.revisions.map((revision) => (
-												<li
-													key={revision.id}
-													className="flex min-w-0 items-start gap-3 py-3 first:pt-0 last:pb-0"
-												>
-													<span
-														className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-info text-action"
-														aria-hidden="true"
-													>
-														<Icon name="history" className="size-4" />
-													</span>
-													<span className="min-w-0 flex-1">
-														<span className="block text-sm font-medium">
-															{t.version}{" "}
-															<bdi>
-																{revision.number.toLocaleString(locale)}
-															</bdi>
-														</span>
-														{revision.reason && (
-															<span className="mt-0.5 block whitespace-pre-wrap wrap-anywhere text-sm text-muted">
-																{t.reason}: {revision.reason}
-															</span>
-														)}
-													</span>
-													<StatusBadge
-														size="sm"
-														variant={statusVariant(revision.state)}
-														className="shrink-0"
-													>
-														{stateLabel(revision.state)}
-													</StatusBadge>
-												</li>
-											))}
-										</ol>
-									) : (
-										<p className="m-0 text-sm text-muted">{copy.noRevision}</p>
-									)}
-								</BusinessDialog>
-								<Button
-									asChild
-									variant="ghost"
-									size="sm"
-									className="min-h-11 sm:min-h-8"
-								>
-									<Link href={`/${locale}/stores/${id}`}>
-										<ExternalLink aria-hidden="true" className="size-4" />
-										{t.openStore}
-									</Link>
-								</Button>
-							</div>
-						</div>
-						{latest?.reason && (
-							<p className="m-0 rounded-xl bg-info p-3 text-sm leading-relaxed">
-								<span className="font-medium">{t.reason}: </span>
-								<span className="whitespace-pre-wrap wrap-anywhere">
-									{latest.reason}
-								</span>
-							</p>
-						)}
-						<p className="m-0 text-sm leading-relaxed text-muted">
-							{!current.can_edit && <span className="block">{t.readOnly}</span>}
-							{pending && (
-								<span className="block text-action">{copy.pendingHelp}</span>
-							)}
-							<span className="block">
-								{!current.business_verified
-									? t.businessVerificationRequired
-									: staleDraft
-										? t.refreshDraftHelp
-										: null}
+			)}
+			{!id && !loading && !profilesLoading && hasProfiles && (
+				<EmptyState icon="store" title={copy.selectedRequired} />
+			)}
+			{!needsVerification && mutationFeedback}
+			{(profilesError || (id && !current && error)) && (
+				<Button
+					variant="secondary"
+					disabled={busy || loading || profilesLoading}
+					onClick={reloadCurrent}
+				>
+					{common.reload}
+				</Button>
+			)}
+			{current && body && (
+				<>
+					{latest?.reason && (
+						<p className="m-0 rounded-xl bg-info p-3 text-sm leading-relaxed">
+							<span className="font-medium">{t.reason}: </span>
+							<span className="whitespace-pre-wrap wrap-anywhere">
+								{latest.reason}
 							</span>
 						</p>
-						<form
-							className="space-y-4"
-							onSubmit={(event) => {
-								event.preventDefault();
-								if (canSave) void mutate("save");
-								else if (canSubmit) void mutate(publishAction);
-							}}
-						>
-							<DashboardCard
-								title={copy.publicInformation}
-								description={copy.manualLanguages}
-								icon="globe"
-							>
+					)}
+					<p className="m-0 text-sm leading-relaxed text-muted">
+						{!current.can_edit && <span className="block">{t.readOnly}</span>}
+						{pending && (
+							<span className="block text-action">{copy.pendingHelp}</span>
+						)}
+						<span className="block">
+							{!current.business_verified
+								? t.businessVerificationRequired
+								: staleDraft
+									? t.refreshDraftHelp
+									: null}
+						</span>
+					</p>
+					<form
+						className="space-y-4"
+						onSubmit={(event) => {
+							event.preventDefault();
+							if (canSave) void mutate("save");
+							else if (canSubmit) void mutate(publishAction);
+						}}
+					>
+						<div className="grid items-stretch gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+							<Card className="min-w-0 gap-4 border-border p-4 shadow-none sm:p-5">
+								<h2 className="m-0 text-base font-semibold">
+									{copy.publicInformation}
+								</h2>
 								<p className="m-0 text-xs leading-relaxed text-muted">
 									{t.privacy}
 								</p>
@@ -913,9 +800,9 @@ function StoreEditor({ locale, id }: { locale: Locale; id: string }) {
 														{field === "description" ? (
 															<Textarea
 																id={`store-${field}`}
-																className="min-h-28 resize-y rounded-lg shadow-none"
+																className="min-h-20 resize-y rounded-lg shadow-none"
 																maxLength={2000}
-																value={edition[field]}
+																value={edition[field] ?? ""}
 																aria-invalid={fieldInvalid(field)}
 																aria-describedby={
 																	fieldInvalid(field)
@@ -970,320 +857,356 @@ function StoreEditor({ locale, id }: { locale: Locale; id: string }) {
 										)}
 									</fieldset>
 								</div>
-							</DashboardCard>
-							<DashboardCard
-								title={copy.images}
-								icon="image"
-								action={
-									<BusinessDialog
-										locale={locale}
-										title={copy.images}
-										description={copy.imageHelp}
-										open={imagesOpen}
-										onOpenChange={setImagesOpen}
-										busy={busy}
-										trigger={
-											<Button
-												type="button"
-												variant="outline"
-												size="sm"
-												className="min-h-11 shadow-none sm:min-h-8"
-												disabled={busy || loading}
-											>
-												<Icon name="image" className="size-4" />
-												{current.can_edit && !pending
-													? common.edit
-													: t.viewDetails}
-											</Button>
-										}
-									>
-										<div className="min-w-0 space-y-4" aria-busy={busy}>
-											{mutationFeedback}
-											{busy && (
-												<p role="status" className="m-0 text-sm text-muted">
-													{common.loading}
-												</p>
-											)}
-											{pending && (
-												<p className="m-0 text-sm text-action">
-													{copy.pendingHelp}
-												</p>
-											)}
-											{!current.can_edit && (
-												<p className="m-0 text-sm text-muted">{t.readOnly}</p>
-											)}
-											<fieldset
-												disabled={!editable}
-												className="m-0 grid min-w-0 gap-3 border-0 p-0 sm:grid-cols-2"
-											>
-												{(["logo", "banner"] as const).map((role) => {
-													const image = current.media.find(
-														(image) => image.id === body[role],
-													);
-													const invalid =
-														fieldInvalid(role) || fieldInvalid("file");
-													return (
-														<div
-															key={role}
-															className="min-w-0 space-y-2 rounded-xl border border-solid border-border p-3"
-														>
-															<div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-																<h3 className="m-0 text-sm font-semibold">
-																	{t[role]}
-																</h3>
-																{body[role] && (
-																	<Button
-																		type="button"
-																		variant="ghost"
-																		size="sm"
-																		className="min-h-11 text-danger hover:text-danger sm:min-h-8"
-																		disabled={!editable}
-																		onClick={() =>
-																			changeBody({ ...body, [role]: null })
-																		}
-																	>
-																		<Icon name="trash" className="size-4" />
-																		{t.remove}
-																	</Button>
-																)}
-															</div>
-															<div className="flex min-h-28 items-center justify-center overflow-hidden rounded-lg bg-page p-2">
-																{image ? (
-																	<Asset
-																		asset={{
-																			...image,
-																			alt: edition?.[`${role}_alt`] || "",
-																		}}
-																		className="max-h-32 w-full object-contain"
-																	/>
-																) : (
-																	<p className="m-0 text-sm text-muted">
-																		{copy.noImage}
-																	</p>
-																)}
-															</div>
-															<Label htmlFor={`store-upload-${role}`}>
-																{t.upload} · {t[role]}
-															</Label>
-															<Input
-																id={`store-upload-${role}`}
-																type="file"
-																accept="image/jpeg,image/png,image/webp"
-																disabled={!editable}
-																aria-invalid={invalid}
-																aria-describedby={
-																	invalid
-																		? `store-upload-${role}-error`
-																		: undefined
-																}
-																onChange={(event) => {
-																	void upload(role, event.target.files?.[0]);
-																	event.target.value = "";
-																}}
-																className="h-auto min-h-11 rounded-lg px-2 py-1.5 shadow-none file:me-2 file:cursor-pointer file:rounded-md file:bg-info file:px-2 file:text-action"
-															/>
-															{invalid && (
-																<p
-																	id={`store-upload-${role}-error`}
-																	className="m-0 text-sm text-danger"
-																>
-																	{copy.fieldError}
-																</p>
-															)}
-														</div>
-													);
-												})}
-											</fieldset>
-											<p className="m-0 text-xs leading-relaxed text-muted">
-												{dirty && (
-													<span className="font-medium text-warning">
-														{common.unsaved} ·{" "}
-													</span>
-												)}
-												{reviewHelp}
-											</p>
-										</div>
-									</BusinessDialog>
-								}
-							>
-								<ul className="m-0 list-none divide-y divide-border p-0">
+							</Card>
+							<Card className="min-w-0 gap-4 border-border p-4 shadow-none sm:p-5">
+								<h2 className="m-0 text-base font-semibold">{copy.images}</h2>
+								<p className="m-0 text-xs text-muted">{copy.imageHelp}</p>
+								<fieldset
+									disabled={!editable}
+									className="m-0 min-w-0 divide-y divide-border border-0 p-0"
+								>
 									{(["logo", "banner"] as const).map((role) => {
 										const image = current.media.find(
-											(image) => image.id === body[role],
+											({ id: imageId }) => imageId === body[role],
 										);
-										const alt = edition?.[`${role}_alt`];
+										const invalid = fieldInvalid(role) || fieldInvalid("file");
 										return (
-											<li
+											<div
 												key={role}
-												className="flex min-w-0 items-center gap-3 py-3 first:pt-0 last:pb-0"
+												className="flex min-w-0 flex-wrap items-center gap-3 py-3"
 											>
-												<span className="flex h-12 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-solid border-border bg-page">
+												<div className="grid h-14 w-20 shrink-0 place-items-center overflow-hidden rounded-md border border-border bg-page">
 													{image ? (
 														<Asset
-															asset={{ ...image, alt: alt || "" }}
-															className="h-12 w-16 object-contain"
+															asset={{
+																...image,
+																alt: edition?.[`${role}_alt`] || "",
+															}}
+															className="h-14 w-20 object-contain"
 														/>
 													) : (
 														<Icon
 															name="image"
-															className="size-4 text-muted"
+															className="size-5 text-muted"
 															aria-hidden="true"
 														/>
 													)}
+												</div>
+												<span className="min-w-0 flex-1 text-sm font-medium">
+													{t[role]}
 												</span>
-												<span className="min-w-0 flex-1">
-													<span className="block text-sm font-medium">
-														{t[role]}
-													</span>
-													{image ? (
-														alt && (
-															<span className="mt-0.5 block wrap-anywhere text-xs text-muted">
-																{alt}
-															</span>
-														)
-													) : (
-														<span className="mt-0.5 block text-xs text-muted">
-															{copy.noImage}
-														</span>
-													)}
-													{(fieldInvalid(role) || fieldInvalid("file")) && (
-														<span className="mt-0.5 block text-xs text-danger">
-															{copy.fieldError}
-														</span>
-													)}
-												</span>
-											</li>
-										);
-									})}
-								</ul>
-							</DashboardCard>
-							<DashboardCard
-								title={t.storeContacts}
-								description={
-									current.contacts_enabled
-										? t.contactsVisible
-										: t.contactsHidden
-								}
-								icon="globe"
-							>
-								<p id="store-social-help" className="m-0 text-xs text-muted">
-									{t.socialHint}
-								</p>
-								<fieldset
-									disabled={!editable}
-									className="m-0 grid min-w-0 gap-3 border-0 p-0 sm:grid-cols-2"
-								>
-									{contactChannels.map((channel) => {
-										const label = storeContactLabels[channel] ?? t.website;
-										const isPhone = channel === "whatsapp";
-										const fieldId = `store-${channel}`;
-										return (
-											<div key={channel} className="min-w-0 space-y-1.5">
-												<Label htmlFor={fieldId}>{label}</Label>
-												<Input
-													id={fieldId}
-													name={channel}
-													dir="ltr"
-													type={isPhone ? "tel" : "url"}
-													maxLength={isPhone ? 16 : 500}
-													autoComplete="off"
-													className="rounded-lg shadow-none"
-													value={body.contacts?.[channel] ?? ""}
-													aria-invalid={fieldInvalid(channel)}
-													aria-describedby={`${isPhone ? "store-whatsapp-help" : "store-social-help"}${fieldInvalid(channel) ? ` ${fieldId}-error` : ""}`}
-													onChange={(event) =>
-														changeBody({
-															...body,
-															contacts: {
-																...body.contacts,
-																[channel]: event.target.value,
-															},
-														})
-													}
-												/>
-												{isPhone && (
-													<p
-														id="store-whatsapp-help"
-														className="m-0 text-xs text-muted"
+												{editable && (
+													<label className="relative inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 text-xs font-medium focus-within:ring-2 focus-within:ring-action">
+														<Upload className="size-3.5" aria-hidden="true" />
+														{t.upload}
+														<Input
+															type="file"
+															accept="image/jpeg,image/png,image/webp"
+															aria-label={`${t.upload} · ${t[role]}`}
+															aria-invalid={invalid}
+															aria-describedby={
+																invalid
+																	? `store-upload-${role}-error`
+																	: undefined
+															}
+															className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+															onChange={(event) => {
+																void upload(role, event.target.files?.[0]);
+																event.target.value = "";
+															}}
+														/>
+													</label>
+												)}
+												{body[role] && editable && (
+													<Button
+														type="button"
+														variant="ghost"
+														size="sm"
+														className="text-danger"
+														aria-label={`${t.remove} · ${t[role]}`}
+														onClick={() =>
+															changeBody({ ...body, [role]: null })
+														}
 													>
-														{t.whatsappHint}
+														<Icon name="trash" className="size-4" />
+													</Button>
+												)}
+												{invalid && (
+													<p
+														id={`store-upload-${role}-error`}
+														className="m-0 w-full text-xs text-danger"
+													>
+														{copy.fieldError}
 													</p>
 												)}
-												{fieldFeedback(channel)}
 											</div>
 										);
 									})}
 								</fieldset>
-							</DashboardCard>
-							<div
-								className={`${cardClass} flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between`}
+							</Card>
+						</div>
+						{edition && (
+							<StoreDisclosure
+								title={sellerFeatureCopy[locale].trade}
+								invalid={fieldInvalid("trade_history")}
 							>
-								<div className="min-w-0 space-y-1">
-									<h2 className="m-0 text-base font-semibold">
-										{current.can_publish
-											? t.publishChanges
-											: copy.reviewActions}
-									</h2>
-									<p
-										id="store-review-help"
-										className="m-0 text-sm leading-relaxed text-muted"
-									>
-										{reviewHelp}
-									</p>
-									{dirty && (
-										<p className="m-0 text-sm font-medium text-warning">
-											{common.unsaved}
-										</p>
-									)}
-								</div>
-								<div className="flex flex-wrap gap-2 [&>button]:min-h-11 sm:[&>button]:min-h-9">
-									{dirty || (staleDraft && current.business_verified) ? (
-										<Button
-											type="submit"
-											disabled={!editable}
-											aria-describedby="store-review-help"
-										>
-											<Icon name="check" className="size-4" />
-											{t.save}
-										</Button>
-									) : current.can_edit && latest?.state === "draft" ? (
-										<Button
-											type="submit"
-											disabled={!canSubmit}
-											aria-describedby="store-review-help"
-										>
-											<Icon name="send" className="size-4" />
-											{current.can_publish ? t.publishChanges : t.submit}
-										</Button>
-									) : null}
-									{pending && (
+								<Label htmlFor="store-trade_history">
+									{sellerFeatureCopy[locale].trade}
+								</Label>
+								<Textarea
+									id="store-trade_history"
+									rows={3}
+									maxLength={2000}
+									disabled={!editable}
+									lang={language}
+									dir={direction(language)}
+									value={edition.trade_history ?? ""}
+									aria-invalid={fieldInvalid("trade_history")}
+									aria-describedby={
+										fieldInvalid("trade_history")
+											? "store-trade_history-error"
+											: undefined
+									}
+									onChange={(event) =>
+										changeBody({
+											...body,
+											editions: {
+												...body.editions,
+												[language]: {
+													...edition,
+													trade_history: event.target.value,
+												},
+											},
+										})
+									}
+								/>
+								{fieldFeedback("trade_history")}
+							</StoreDisclosure>
+						)}
+						<StoreDisclosure
+							title={t.storeContacts}
+							invalid={contactChannels.some(fieldInvalid)}
+						>
+							<p className="m-0 text-xs text-muted">
+								{current.contacts_enabled
+									? t.contactsVisible
+									: t.contactsHidden}
+							</p>
+							<p id="store-social-help" className="m-0 text-xs text-muted">
+								{t.socialHint}
+							</p>
+							<fieldset
+								disabled={!editable}
+								className="m-0 grid min-w-0 gap-3 border-0 p-0 sm:grid-cols-2"
+							>
+								{contactChannels.map((channel) => {
+									const label = storeContactLabels[channel] ?? t.website;
+									const isPhone = channel === "whatsapp";
+									const fieldId = `store-${channel}`;
+									return (
+										<div key={channel} className="min-w-0 space-y-1.5">
+											<Label htmlFor={fieldId}>{label}</Label>
+											<Input
+												id={fieldId}
+												name={channel}
+												dir="ltr"
+												type={isPhone ? "tel" : "url"}
+												maxLength={isPhone ? 16 : 500}
+												autoComplete="off"
+												className="rounded-lg shadow-none"
+												value={body.contacts?.[channel] ?? ""}
+												aria-invalid={fieldInvalid(channel)}
+												aria-describedby={`${isPhone ? "store-whatsapp-help" : "store-social-help"}${fieldInvalid(channel) ? ` ${fieldId}-error` : ""}`}
+												onChange={(event) =>
+													changeBody({
+														...body,
+														contacts: {
+															...body.contacts,
+															[channel]: event.target.value,
+														},
+													})
+												}
+											/>
+											{isPhone && (
+												<p
+													id="store-whatsapp-help"
+													className="m-0 text-xs text-muted"
+												>
+													{t.whatsappHint}
+												</p>
+											)}
+											{fieldFeedback(channel)}
+										</div>
+									);
+								})}
+							</fieldset>
+						</StoreDisclosure>
+						<StoreDisclosure title={t.viewDetails}>
+							<div className="flex flex-wrap items-center gap-2">
+								<BusinessDialog
+									locale={locale}
+									title={copy.draftPreview}
+									description={copy.draftPreviewHelp}
+									trigger={
 										<Button
 											type="button"
-											variant="outline"
-											className="shadow-none"
-											disabled={!current.can_edit || busy || loading}
-											onClick={() => void mutate("withdraw")}
+											variant="ghost"
+											size="sm"
+											className="min-h-11 sm:min-h-8"
 										>
-											{t.withdraw}
+											<Icon name="eye" className="size-4" />
+											{copy.draftPreview}
 										</Button>
+									}
+								>
+									<Preview body={body} locale={locale} media={current.media} />
+								</BusinessDialog>
+								<BusinessDialog
+									locale={locale}
+									title={t.publishedVersion}
+									trigger={
+										<Button
+											type="button"
+											variant="ghost"
+											size="sm"
+											className="min-h-11 sm:min-h-8"
+										>
+											<Icon name="check-circle" className="size-4" />
+											{t.publishedVersion}
+										</Button>
+									}
+								>
+									{published ? (
+										<Preview
+											body={published.body as StoreBody}
+											locale={locale}
+											media={current.media}
+										/>
+									) : (
+										<p className="m-0 text-sm text-muted">{t.noAbout}</p>
 									)}
+								</BusinessDialog>
+								<BusinessDialog
+									locale={locale}
+									title={t.history}
+									trigger={
+										<Button
+											type="button"
+											variant="ghost"
+											size="sm"
+											className="min-h-11 sm:min-h-8"
+										>
+											<Icon name="history" className="size-4" />
+											{t.history}
+										</Button>
+									}
+								>
+									{current.revisions.length ? (
+										<ol className="m-0 list-none divide-y divide-border p-0">
+											{current.revisions.map((revision) => (
+												<li
+													key={revision.id}
+													className="flex min-w-0 items-start gap-3 py-3 first:pt-0 last:pb-0"
+												>
+													<span
+														className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-info text-action"
+														aria-hidden="true"
+													>
+														<Icon name="history" className="size-4" />
+													</span>
+													<span className="min-w-0 flex-1">
+														<span className="block text-sm font-medium">
+															{t.version}{" "}
+															<bdi>
+																{revision.number.toLocaleString(locale)}
+															</bdi>
+														</span>
+														{revision.reason && (
+															<span className="mt-0.5 block whitespace-pre-wrap wrap-anywhere text-sm text-muted">
+																{t.reason}: {revision.reason}
+															</span>
+														)}
+													</span>
+													<StatusBadge
+														size="sm"
+														variant={statusVariant(revision.state)}
+														className="shrink-0"
+													>
+														{stateLabel(revision.state)}
+													</StatusBadge>
+												</li>
+											))}
+										</ol>
+									) : (
+										<p className="m-0 text-sm text-muted">{copy.noRevision}</p>
+									)}
+								</BusinessDialog>
+								<Button
+									asChild
+									variant="ghost"
+									size="sm"
+									className="min-h-11 sm:min-h-8"
+								>
+									<Link href={`/${locale}/stores/${id}`}>
+										<ExternalLink aria-hidden="true" className="size-4" />
+										{t.openStore}
+									</Link>
+								</Button>
+							</div>
+						</StoreDisclosure>
+						<div className="flex flex-wrap items-center justify-end gap-2">
+							<p id="store-review-help" className="me-auto text-xs text-muted">
+								{reviewHelp}
+							</p>
+							{dirty && (
+								<p className="m-0 text-xs font-medium text-warning">
+									{common.unsaved}
+								</p>
+							)}
+							{current.can_edit && !pending && (
+								<>
 									<Button
 										type="button"
 										variant="outline"
-										className="shadow-none"
-										disabled={busy || loading || profilesLoading}
-										onClick={reloadCurrent}
+										disabled={!canSave}
+										onClick={() => void mutate("save")}
 									>
-										<Icon name="history" className="size-4" />
-										{common.reload}
+										{setup.save}
 									</Button>
-								</div>
-							</div>
-						</form>
-					</>
-				)}
-			</div>
-		</SettingsPage>
+									<Button
+										type="button"
+										disabled={!canSubmit}
+										onClick={() => void mutate(publishAction)}
+									>
+										{current.can_publish ? t.publishChanges : t.submit}
+									</Button>
+								</>
+							)}
+							{pending && (
+								<Button
+									type="button"
+									variant="outline"
+									disabled={!current.can_edit || busy || loading}
+									onClick={() => void mutate("withdraw")}
+								>
+									{t.withdraw}
+								</Button>
+							)}
+							{error && (
+								<Button
+									type="button"
+									variant="ghost"
+									disabled={busy || loading || profilesLoading}
+									onClick={reloadCurrent}
+								>
+									{common.reload}
+								</Button>
+							)}
+						</div>
+					</form>
+				</>
+			)}
+		</section>
 	);
 }
 function Preview({

@@ -5,8 +5,9 @@ import { localTimestamp } from "../messaging/api.ts";
 import { aftercareCopy } from "./copy.ts";
 import { amendedTotal, exactDue, lineAmount, validDecrease, validReason, validReview, safeText, withinBound } from "./validation.ts";
 import type { Domain, Line, Mode, Reviewed, Workspace } from "./types";
-export type Draft = { rating: string; text: string; reason: string; target: string; amount: string; at: string; reference: string; description: string; images: string[]; lines: Line[] };
-export function emptyDraft(): Draft { return { rating: "", text: "", reason: "", target: "", amount: "", at: "", reference: "", description: "", images: [], lines: [] }; }
+import { reviewCriteria, reviewLabels, type ReviewCriterion } from "./review-criteria.ts";
+export type Draft = { rating?: string; ratings: Partial<Record<ReviewCriterion, number>>; text: string; reason: string; target: string; amount: string; at: string; reference: string; description: string; images: string[]; lines: Line[] };
+export function emptyDraft(): Draft { return { ratings: {}, text: "", reason: "", target: "", amount: "", at: "", reference: "", description: "", images: [], lines: [] }; }
 export function availableModes(data: Workspace): Mode[] {
 	const { order, payment, delivery } = data, modes: Mode[] = [];
 	if (order.capabilities.includes("cancel")) modes.push("cancel");
@@ -73,10 +74,21 @@ export function buildAction(locale: Locale, base: Workspace, mode: Mode, draft: 
 		}
 	}
 	if (mode === "review_submit") {
-		if (!validReview(draft.rating, draft.text)) return null;
 		path = `orders/${order.id}/reviews/`;
-		Object.assign(body, { rating: Number(draft.rating), text: draft.text.trim(), language: locale });
-		Object.assign(fields, { [t.reviewRating]: `${draft.rating}/5`, [t.reviewText]: draft.text.trim(), [t.reviewLanguage]: locale });
+		const text = draft.text.trim();
+		if (draft.rating !== undefined && !Object.keys(draft.ratings).length) {
+			if (!validReview(draft.rating, draft.text)) return null;
+			Object.assign(body, { rating: Number(draft.rating), text, language: locale });
+			Object.assign(fields, { [t.reviewRating]: `${draft.rating}/5`, [t.reviewText]: text });
+		} else {
+			if (!reviewCriteria.every((key) => /^[1-5]$/.test(String(draft.ratings[key]))) ||
+				text.length < 3 || draft.text.length > 2000 || !safeText(draft.text)) return null;
+			Object.assign(body, { criteria: { ...draft.ratings }, text, language: locale });
+			const labels = reviewLabels[locale];
+			reviewCriteria.forEach((key, index) => { fields[labels[index]] = `${draft.ratings[key]}/5`; });
+			if (text) fields[labels[4]] = text;
+		}
+		fields[t.reviewLanguage] = locale;
 		images = [];
 	}
 	if (mode === "review_withdraw") {

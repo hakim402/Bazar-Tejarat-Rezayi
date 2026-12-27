@@ -14,6 +14,8 @@ import type { ValidationIssue } from "../../../lib/api/private-client";
 import { catalogueCopy } from "../../../lib/i18n/catalogue";
 import type { Locale } from "../../../lib/i18n/locales";
 import type { Attribute } from "../types";
+import { mediaCopy } from "../media-copy";
+import { videoCopy } from "../video-copy";
 export const CatalogueValidation = createContext<{
 	locale: Locale;
 	issues: ValidationIssue[];
@@ -21,8 +23,15 @@ export const CatalogueValidation = createContext<{
 export const fieldId = (path: string) =>
 	`catalogue-${path.replaceAll(".", "-")}`;
 export { catalogueFailure as failure } from "../feedback";
-function rule(code: string, locale: Locale) {
+function rule({ code, path }: ValidationIssue, locale: Locale) {
 	const t = catalogueCopy[locale];
+	if (path === "body.images" && code === "required")
+		return mediaCopy[locale].coverRequired;
+	if (code === "video_duration") return videoCopy[locale].duration;
+	if (code === "video_size") return videoCopy[locale].size;
+	if (code === "video_type") return videoCopy[locale].invalid;
+	if (code === "video_count") return videoCopy[locale].count;
+	if (code === "video_timeout") return mediaCopy[locale].videoTimeout;
 	if (code === "cycle") return t.taxonomyRule;
 	if (code === "stale_taxonomy") return t.taxonomyChanged;
 	if (code === "plain_text") return t.plainText;
@@ -80,7 +89,7 @@ export function Feedback({
 								});
 							}}
 						>
-							{rule(issue.code, locale)}
+							{rule(issue, locale)}
 						</button>
 					</li>
 				))}
@@ -112,7 +121,7 @@ export function ValidationGroup({
 			{children}
 			{selected.length > 0 && (
 				<p id={`${id}-error`} className="text-danger desktop:col-span-2">
-					{selected.map((i) => rule(i.code, locale)).join(" ")}
+					{selected.map((i) => rule(i, locale)).join(" ")}
 				</p>
 			)}
 		</fieldset>
@@ -207,7 +216,7 @@ export function Control({
 			)}
 			{selected.length > 0 && (
 				<p className="text-danger" id={`${id}-error`}>
-					{selected.map((i) => rule(i.code, locale)).join(" ")}
+					{selected.map((i) => rule(i, locale)).join(" ")}
 				</p>
 			)}
 			{children}

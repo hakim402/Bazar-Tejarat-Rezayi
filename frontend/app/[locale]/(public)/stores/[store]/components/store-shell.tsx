@@ -21,6 +21,8 @@ import {
 	VerifiedBusiness,
 } from "../../../../../../features/marketplace/components/cards";
 import { Icon } from "../../../../../../components/ui/icon";
+import { StoreActions } from "../../../../../../features/marketplace/components/store-actions";
+import { sellerFeatureCopy } from "../../../../../../features/marketplace/seller-feature-copy";
 import { CopyLinkButton } from "../../../../../../features/marketplace/components/copy-link-button";
 import { TrustStrip } from "../../../../../../features/marketplace/components/trust-strip";
 import { mediaUrl } from "../../../../../../features/marketplace/api";
@@ -38,6 +40,7 @@ export async function StoreShell({
 }) {
 	const result = await readMarketplace<PublicStore>(locale, `stores/${id}/`);
 	const t = marketplaceCopy[locale];
+	const seller = sellerFeatureCopy[locale];
 	if (result.status === 404) notFound();
 	const store = result.data,
 		summary = store?.review_summary,
@@ -211,6 +214,7 @@ export async function StoreShell({
 									<Icon name="grid" className="size-4" />
 									{t.browseProducts}
 								</a>
+								<StoreActions locale={locale} id={id} canMessage={store.product_count > 0} />
 								<CopyLinkButton
 									locale={locale}
 									path={`/${locale}/stores/${id}`}
@@ -250,6 +254,14 @@ export async function StoreShell({
 										)}
 									</a>
 								))}
+								{(store.shop_pin || !!store.contacts?.length) && (
+									<a
+										href={`/${locale}/stores/${id}/about#store-contact`}
+										className="inline-flex min-h-12 shrink-0 items-center border-b-2 border-transparent px-4 text-sm font-bold text-muted no-underline hover:text-foreground"
+									>
+										{seller.contact}
+									</a>
+								)}
 							</div>
 						</nav>
 					</header>

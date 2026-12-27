@@ -181,7 +181,6 @@ WORKSPACE_THEME = {
     "badge": BADGE_BASE,
     "badge_tones": BADGE_COLORS,
     "identity": "flex items-center gap-3",
-    "text": "min-w-0 w-48",
     "name": "block truncate text-sm font-medium text-base-900 dark:text-base-100",
     "meta": "block truncate text-xs text-base-500 dark:text-base-400",
     "reference": "text-xs text-base-500 dark:text-base-400",

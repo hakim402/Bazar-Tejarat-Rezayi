@@ -23,18 +23,6 @@ from apps.catalogue.models import ProductImage, SourceRevision, Variant
 from apps.organizations.admin import ReadOnlyAdmin
 
 from .admin_presentation import RelatedOrderMixin, account_cell, line_identity
-from .models import (
-    CheckoutOutcome,
-    CheckoutSubmission,
-    NegotiationCommand,
-    NegotiationOutcome,
-    NegotiationSubmission,
-    NegotiationSubmissionFence,
-    OrderEvent,
-    OrderLine,
-    SellerCheckoutTerms,
-)
-
 # Action words are recorded by trusted services. The tone only reflects what the
 # action did, never who performed it.
 ACTION_TONES = (

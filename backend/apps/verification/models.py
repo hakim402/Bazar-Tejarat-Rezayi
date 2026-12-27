@@ -2,13 +2,17 @@ import uuid
 
 from django.db import models
 
-CATEGORIES = ("identity", "business", "representative_identity", "representative_authority")
+CATEGORIES = (
+    "identity", "business", "representative_identity", "representative_authority",
+    "seller_photo", "workplace_photo", "business_license",
+)
 
 
 class ReviewCase(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     profile = models.ForeignKey("organizations.BusinessProfile", on_delete=models.PROTECT, related_name="cases")
     revision = models.PositiveIntegerField(default=1)
+    checklist_version = models.PositiveSmallIntegerField(default=1)
     version = models.PositiveIntegerField(default=1)
     status = models.CharField(
         max_length=18,

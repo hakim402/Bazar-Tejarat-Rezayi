@@ -1578,7 +1578,10 @@ class ReviewAdmin(OwnerOrderPresentation, ReviewScopedAdmin):
     list_filter = ["state", "rating"]
     search_fields = ["order__invoice__number", "text", "buyer__user__display_name", "buyer__user__email", "order__seller__display_name"]
     badge_fields = ("state",)
-    fields = ["order", "buyer", "rating", "text", "language", "state", "version", "event", "created_at", "workspace"]
+    fields = [
+        "order", "buyer", "rating", "product_quality", "on_time_delivery", "seller_communication",
+        "price_fairness", "text", "language", "state", "version", "event", "created_at", "workspace",
+    ]
 
     def lookup_allowed(self, lookup, value, request=None):
         if lookup == "order__seller__id__exact":

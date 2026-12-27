@@ -24,7 +24,7 @@ from apps.accounts.admin.display import state_badge
 from apps.organizations.admin import ReadOnlyAdmin
 from .. import access, contracts, services, translations
 from ..models import (
-    CatalogueEvent, Product, SourceRevision, ProductImage, Translation, TranslationJob, LOCALES,
+    CatalogueEvent, Product, SourceRevision, ProductImage, ProductVideo, Translation, TranslationJob, LOCALES,
 )
 from ..owner_copy import localize
 from ..queries import working_revisions
@@ -179,6 +179,7 @@ class ProductAdmin(ProductIdentityMixin, ReadOnlyAdmin):
             path("<uuid:pk>/workflow/", self.admin_site.admin_view(self.workflow), name="catalogue_workflow"),
             path("<uuid:pk>/visibility/<str:operation>/", self.admin_site.admin_view(self.visibility_view),
                  name="catalogue_product_visibility"),
+            path("videos/<uuid:pk>/download/", self.admin_site.admin_view(self.download_video), name="catalogue_private_video"),
             path("images/<uuid:pk>/download/", self.admin_site.admin_view(self.download_image), name="catalogue_private_image"),
             *super().get_urls(),
         ]
@@ -194,6 +195,18 @@ class ProductAdmin(ProductIdentityMixin, ReadOnlyAdmin):
             independent(image.product.seller, actor)
         access.audit(actor, image.product, "private_media_inspected")
         return image_response(image, request)
+
+    def download_video(self, request, pk):
+        from apps.organizations.access import independent
+        from ..video import video_response
+
+        actor = admin_actor(request)
+        video = get_object_or_404(ProductVideo.objects.select_related("product__seller"), pk=pk)
+        access.resource(actor, video.product_id)
+        if not is_owner(request):
+            independent(video.product.seller, actor)
+        access.audit(actor, video.product, "private_media_inspected")
+        return video_response(request, video)
 
     # --- readonly workspace panels (rendered natively inside the change form) ---
 

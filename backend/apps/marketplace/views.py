@@ -14,7 +14,7 @@ from apps.foundation.storage import FileLocation
 from apps.foundation.views import PublicView
 from apps.organizations.access import Actor
 from . import access, contracts as c, queries, services, validation as v
-from .models import StoreMedia
+from .models import StoreFollow, StoreMedia
 
 
 def no_parameters(request):
@@ -129,6 +129,27 @@ class Sitemap(MarketplacePublic):
     @extend_schema(operation_id="marketplace_sitemap", responses=c.MarketplaceSitemap, auth=[])
     def get(self, request, locale):
         return Response(c.MarketplaceSitemap(queries.PublicGate(locale).sitemap(v.query(request.query_params, page_only=True)["page"])).data)
+
+
+class BuyerStoreFollow(AuthView):
+    def scope(self, request, pk):
+        actor = Actor(request, "buyer")
+        buyer = actor.account
+        profile = get_object_or_404(access.eligible_profiles([pk]).exclude(account__user_id=buyer.user_id), pk=pk)
+        return buyer, profile
+
+    @extend_schema(operation_id="buyer_store_follow_status", responses=c.StoreFollowState)
+    def get(self, request, pk):
+        buyer, profile = self.scope(request, pk)
+        return Response({"following": StoreFollow.objects.filter(buyer=buyer, profile=profile).exists()})
+
+    @extend_schema(operation_id="buyer_store_follow", request=c.StoreFollowState, responses=c.StoreFollowState)
+    def post(self, request, pk):
+        buyer, profile = self.scope(request, pk)
+        rate_limit(request, "buyer_store_follow", identity=str(buyer.pk), limit=60)
+        following = self.data(c.StoreFollowState)["following"]
+        services.set_follow(buyer, profile, following)
+        return Response({"following": following})
 
 
 class SellerProfiles(AuthView):

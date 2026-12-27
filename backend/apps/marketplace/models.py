@@ -67,6 +67,17 @@ class Store(GuardedRecord):
         return bool(self.premium_starts_on and self.premium_ends_on and self.premium_starts_on <= timezone.localdate() <= self.premium_ends_on)
 
 
+class StoreFollow(models.Model):
+    buyer = models.ForeignKey("accounts.Account", on_delete=models.CASCADE, related_name="store_follows")
+    profile = models.ForeignKey("organizations.BusinessProfile", on_delete=models.CASCADE, related_name="followers")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["buyer", "profile"], name="marketplace_one_store_follow"),
+        ]
+
+
 class StoreRevision(GuardedRecord):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     store = models.ForeignKey(Store, on_delete=models.PROTECT, related_name="revisions")

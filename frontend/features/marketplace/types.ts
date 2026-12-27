@@ -30,6 +30,7 @@ export type StoreProfiles = components["schemas"]["StoreProfiles"];
 export type SitemapPage = components["schemas"]["MarketplaceSitemap"];
 export type StoreEdition = {
 	description: string;
+	trade_history?: string;
 	logo_alt: string;
 	banner_alt: string;
 };

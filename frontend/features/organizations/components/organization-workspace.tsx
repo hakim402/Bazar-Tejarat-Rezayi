@@ -1,15 +1,9 @@
 "use client";
+import { SellerRegistration } from "../../verification/components/seller-registration";
 import { ApprovalStatus } from "./approval-status";
 import Link from "next/link";
-import { useState } from "react";
-import toast from "react-hot-toast";
-import { accountSettingsCopy } from "../../../lib/i18n/account-settings";
+import { useState, type ReactNode } from "react";
 import { Button } from "../../../components/shadcn/button";
-import {
-	NativeSelect,
-	NativeSelectOption,
-} from "../../../components/shadcn/native-select";
-import { BusinessDialog } from "../../../components/accounts/seller-settings-ui";
 import { DashboardCard } from "../../../components/ui/dashboard-card";
 import { EmptyState } from "../../../components/ui/empty-state";
 import { Icon } from "../../../components/ui/icon";
@@ -38,6 +32,7 @@ type WorkspaceProps = {
 	profileId?: string;
 	sellerBusiness?: boolean;
 	emailVerified?: boolean;
+	register?: boolean;
 };
 export function OrganizationWorkspace(props: WorkspaceProps) {
 	return props.sellerBusiness && props.context === "seller" ? (
@@ -52,6 +47,7 @@ function SellerOrganizationWorkspace({
 	locale,
 	profileId,
 	emailVerified = false,
+	register = false,
 }: WorkspaceProps) {
 	const guard = useSellerBusinessGuard(locale);
 	const state = useSellerWorkflow<Profile | { profiles: Profile[] }>(
@@ -67,11 +63,8 @@ function SellerOrganizationWorkspace({
 		profileId && state.data && "id" in state.data && state.data.id === profileId
 			? state.data
 			: null;
-	const [creationKind, setCreationKind] = useState<"individual" | "company">(
-		"individual",
-	);
-	const [createOpen, setCreateOpen] = useState(false);
-	const [tab, setTab] = useState("profile");
+	const [tab, setTab] = useState<string>();
+	const [registrationStarted, setRegistrationStarted] = useState(false);
 	const [profileEpoch, setProfileEpoch] = useState(0);
 	const allowed = selected
 		? selected.can_manage
@@ -84,7 +77,50 @@ function SellerOrganizationWorkspace({
 				? ["team"]
 				: []
 		: [];
-	const active = allowed.includes(tab) ? tab : allowed[0];
+	const active =
+		tab && allowed.includes(tab)
+			? tab
+			: selected?.can_manage && !selected.entitlement
+				? "application"
+				: allowed[0];
+	const businessDetail = active === "profile" || active === "application";
+	const tabs = (
+		<TabNav
+			locale={locale}
+			aria-label={t.sectionsNav}
+			tabs={allowed.map((key) => ({
+				label:
+					key === "application"
+						? copy.verification
+						: t[key as "profile" | "team"],
+				active: active === key,
+				onClick: () => {
+					if (active !== key) guard.choose(() => setTab(key));
+				},
+			}))}
+		/>
+	);
+	const detailHeading = (
+		title: string,
+		icon: "store" | "team" | "shield",
+		action?: ReactNode,
+	) =>
+		selected && (
+			<header className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-3">
+				<div className="flex min-w-0 items-center gap-3">
+					<span className="grid size-11 shrink-0 place-items-center rounded-xl bg-info text-action">
+						<Icon name={icon} className="size-5" />
+					</span>
+					<div className="min-w-0 space-y-1">
+						<h1 className="m-0 text-xl font-bold sm:text-2xl">{title}</h1>
+						<p className="m-0 wrap-anywhere text-sm text-muted">
+							<bdi>{selected.display_name}</bdi> · {label(t, selected.kind)}
+						</p>
+					</div>
+				</div>
+				{action}
+			</header>
+		);
 	const reload = () =>
 		guard.choose(() => {
 			void state.refresh().then((fresh) => {
@@ -95,11 +131,42 @@ function SellerOrganizationWorkspace({
 	const approvedCount = profiles.filter(
 		(profile) => profile.entitlement,
 	).length;
-	const reviewCount = profiles.filter(
-		(profile) => profile.review_status === "under_review",
+	const reviewCount = profiles.filter((profile) =>
+		["submitted", "under_review"].includes(profile.review_status),
 	).length;
+	if (
+		!profileId &&
+		(registrationStarted || (state.data && (register || !profiles.length)))
+	) {
+		return (
+			<div className="mx-auto w-full max-w-6xl space-y-4">
+				{guard.feedback}
+				<WorkflowState locale={locale} state={{ ...state, refresh: reload }} />
+				<SellerRegistration
+					locale={locale}
+					disabled={disabled}
+					hasIndividual={profiles.some(
+						({ kind, can_manage }) => kind === "individual" && can_manage,
+					)}
+					onDirtyChange={guard.profileDirty}
+					create={async (data) => {
+						setRegistrationStarted(true);
+						return (await state.mutate<Profile>(profilePath("seller"), data))
+							?.result;
+					}}
+				/>
+			</div>
+		);
+	}
 	return (
-		<div className="min-w-0 space-y-6" data-testid="seller-business-workspace">
+		<div
+			className={
+				businessDetail
+					? "mx-auto w-full max-w-6xl space-y-4"
+					: "min-w-0 space-y-6"
+			}
+			data-testid="seller-business-workspace"
+		>
 			{guard.feedback}
 			{!profileId && (
 				<header className={pageBannerClass}>
@@ -114,102 +181,21 @@ function SellerOrganizationWorkspace({
 							</p>
 						</div>
 						{state.data && (
-							<BusinessDialog
-								locale={locale}
-								title={t.create}
-								description={copy.individualHelp}
-								open={createOpen}
-								busy={state.busy}
-								onOpenChange={(open) => {
-									if (open) setCreateOpen(true);
-									else
-										guard.choose(() => {
-											setCreateOpen(false);
-											setProfileEpoch((value) => value + 1);
-										});
-								}}
-								trigger={
-									<Button
-										type="button"
-										disabled={disabled}
-										className="min-h-11 shrink-0 rounded-lg"
-									>
-										<Icon name="plus" className="size-4" />
-										{t.create}
-									</Button>
-								}
-							>
-								<WorkflowState
-									locale={locale}
-									state={{ ...state, notice: "", refresh: reload }}
-								/>
-								<div className="space-y-2">
-									<label
-										htmlFor="seller-business-kind"
-										className="block text-sm font-medium"
-									>
-										{t.profile}
-									</label>
-									<NativeSelect
-										id="seller-business-kind"
-										value={creationKind}
-										disabled={disabled}
-										onChange={(event) => {
-											const kind = event.target.value as
-												| "individual"
-												| "company";
-											if (kind !== creationKind)
-												guard.choose(() => setCreationKind(kind));
-										}}
-									>
-										<NativeSelectOption value="individual">
-											{t.individual}
-										</NativeSelectOption>
-										<NativeSelectOption value="company">
-											{t.company}
-										</NativeSelectOption>
-									</NativeSelect>
-									{creationKind === "company" && (
-										<p className="m-0 text-sm leading-relaxed text-muted">
-											{accountSettingsCopy[locale].description}
-										</p>
-									)}
-								</div>
-								<ProfileEditor
-									key={`new:${creationKind}:${profileEpoch}`}
-									locale={locale}
-									context="seller"
-									sellerBusiness
-									singleCreationKind
-									kinds={[creationKind]}
-									busy={disabled}
-									errors={state.fields}
-									onDirtyChange={guard.profileDirty}
-									onCancel={() =>
-										guard.choose(() => {
-											setCreateOpen(false);
-											setProfileEpoch((value) => value + 1);
-										})
-									}
-									onSave={async (data) => {
-										const result = await state.mutate(
-											profilePath("seller"),
-											data,
-										);
-										if (!result) return false;
-										toast.success(t.saved);
-										setCreateOpen(false);
-										return true;
-									}}
-								/>
-							</BusinessDialog>
+							<Button asChild className="min-h-11 shrink-0 rounded-lg">
+								<Link
+									href={sellerHref(locale, "organizations", null, undefined, {
+										register: "1",
+									})}
+								>
+									<Icon name="plus" className="size-4" />
+									{t.create}
+								</Link>
+							</Button>
 						)}
 					</div>
 				</header>
 			)}
-			{!createOpen && (
-				<WorkflowState locale={locale} state={{ ...state, refresh: reload }} />
-			)}
+			<WorkflowState locale={locale} state={{ ...state, refresh: reload }} />
 			{!profileId && state.data && (
 				<>
 					<div className="grid auto-rows-fr grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-3">
@@ -302,7 +288,7 @@ function SellerOrganizationWorkspace({
 			{profileId && (
 				<Link
 					href={sellerHref(locale, "organizations", selected?.id)}
-					className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-action no-underline hover:underline"
+					className={`inline-flex items-center gap-1.5 text-sm font-medium text-action no-underline hover:underline ${businessDetail ? "min-h-9" : "min-h-11"}`}
 				>
 					<Icon name="arrow" className="size-4 rotate-180 rtl:rotate-0" />
 					{copy.back}
@@ -310,85 +296,92 @@ function SellerOrganizationWorkspace({
 			)}
 			{selected && (
 				<>
-					<div className="min-w-0 overflow-hidden rounded-card border border-transparent bg-surface shadow-card dark:border-border">
-						<div className="h-1 bg-primary" aria-hidden="true" />
-						<div className="flex min-w-0 items-start gap-4 p-4 desktop:p-6">
-							<span
-								className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-primary text-on-primary"
-								aria-hidden="true"
-							>
-								<Icon
-									name={selected.kind === "company" ? "team" : "store"}
-									className="size-6"
-								/>
-							</span>
-							<div className="min-w-0 flex-1 space-y-1.5">
-								<h1 className="m-0 wrap-anywhere text-lg font-bold sm:text-xl">
-									<bdi>{selected.display_name}</bdi>
-								</h1>
-								<div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted">
-									<span>{label(t, selected.kind)}</span>
+					{!businessDetail && (
+						<>
+							<div className="min-w-0 overflow-hidden rounded-card border border-transparent bg-surface shadow-card dark:border-border">
+								<div className="h-1 bg-primary" aria-hidden="true" />
+								<div className="flex min-w-0 items-start gap-4 p-4 desktop:p-6">
 									<span
-										title={t.emailVerified}
-										className={`inline-flex items-center gap-1 rounded-control px-2 py-0.5 text-xs font-medium ${
-											emailVerified
-												? "bg-success/10 text-success"
-												: "bg-warning/10 text-warning"
-										}`}
+										className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-primary text-on-primary"
+										aria-hidden="true"
 									>
 										<Icon
-											name={emailVerified ? "check-circle" : "alert-triangle"}
-											className="size-3"
+											name={selected.kind === "company" ? "team" : "store"}
+											className="size-6"
 										/>
-										{emailVerified ? copy.verified : copy.unverified}
 									</span>
+									<div className="min-w-0 flex-1 space-y-1.5">
+										<h1 className="m-0 wrap-anywhere text-lg font-bold sm:text-xl">
+											<bdi>{selected.display_name}</bdi>
+										</h1>
+										<div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted">
+											<span>{label(t, selected.kind)}</span>
+											<span
+												title={t.emailVerified}
+												className={`inline-flex items-center gap-1 rounded-control px-2 py-0.5 text-xs font-medium ${
+													emailVerified
+														? "bg-success/10 text-success"
+														: "bg-warning/10 text-warning"
+												}`}
+											>
+												<Icon
+													name={
+														emailVerified ? "check-circle" : "alert-triangle"
+													}
+													className="size-3"
+												/>
+												{emailVerified ? copy.verified : copy.unverified}
+											</span>
+										</div>
+									</div>
 								</div>
 							</div>
-						</div>
-					</div>
-					<div className="grid auto-rows-fr grid-cols-2 gap-2 sm:gap-4">
-						<StatCard
-							compact
-							icon="shield"
-							chip={statusVariant(selected.review_status)}
-							label={t.status}
-							value={label(t, selected.review_status)}
-							locale={locale}
-						/>
-						<StatCard
-							compact
-							icon="award"
-							chip={selected.entitlement ? "success" : "neutral"}
-							label={t.entitlement}
-							value={
-								<span data-testid="profile-entitlement">
-									{selected.entitlement ? t.eligible : t.ineligible}
-								</span>
-							}
-							locale={locale}
-						/>
-					</div>
-					<p className="m-0 text-sm leading-relaxed text-muted">
-						<span className="block">{copy.authorityHelp}</span>
-						<span className="mt-1 block">{t.emailVerified}</span>
-					</p>
-					<ApprovalStatus profile={selected} locale={locale} />
-					<TabNav
-						locale={locale}
-						aria-label={t.sectionsNav}
-						tabs={allowed.map((key) => ({
-							label:
-								key === "application"
-									? copy.verification
-									: t[key as "profile" | "team"],
-							active: active === key,
-							onClick: () => {
-								if (active !== key) guard.choose(() => setTab(key));
-							},
-						}))}
-					/>
+							<div className="grid auto-rows-fr grid-cols-2 gap-2 sm:gap-4">
+								<StatCard
+									compact
+									icon="shield"
+									chip={statusVariant(selected.review_status)}
+									label={t.status}
+									value={label(t, selected.review_status)}
+									locale={locale}
+								/>
+								<StatCard
+									compact
+									icon="award"
+									chip={selected.entitlement ? "success" : "neutral"}
+									label={t.entitlement}
+									value={
+										<span data-testid="profile-entitlement">
+											{selected.entitlement ? t.eligible : t.ineligible}
+										</span>
+									}
+									locale={locale}
+								/>
+							</div>
+							<p className="m-0 text-sm leading-relaxed text-muted">
+								<span className="block">{copy.authorityHelp}</span>
+								<span className="mt-1 block">{t.emailVerified}</span>
+							</p>
+							<ApprovalStatus profile={selected} locale={locale} />
+							{tabs}
+						</>
+					)}
 					{selected.can_manage && active === "profile" && (
-						<DashboardCard title={t.profile} icon="store">
+						<>
+							{detailHeading(
+								copy.profileTitle,
+								selected.kind === "company" ? "team" : "store",
+								<div className="flex flex-wrap items-center gap-2">
+									<span className="text-xs text-muted">{t.status}</span>
+									<StatusBadge
+										size="sm"
+										variant={statusVariant(selected.review_status)}
+									>
+										{label(t, selected.review_status)}
+									</StatusBadge>
+								</div>,
+							)}
+							{tabs}
 							<ProfileEditor
 								key={`${selected.id}:${profileEpoch}`}
 								locale={locale}
@@ -406,14 +399,19 @@ function SellerOrganizationWorkspace({
 									))
 								}
 							/>
-						</DashboardCard>
+						</>
 					)}
 					{selected.can_manage && active === "application" && (
 						<ApplicationPanel
 							locale={locale}
 							context="seller"
-							profileId={selected.id}
-							onChanged={state.refresh}
+							profile={selected}
+							renderHeading={(history) => (
+								<>
+									{detailHeading(copy.verificationTitle, "shield", history)}
+									{tabs}
+								</>
+							)}
 							sellerBusiness={{
 								lock: guard.lock,
 								refreshAuthority: state.refresh,

@@ -127,9 +127,9 @@ def body(data):
         fail("editions", "locale")
     cleaned = {}
     for language, edition in editions.items():
-        if not isinstance(edition, dict) or set(edition) != {"description", "logo_alt", "banner_alt"}:
+        if not isinstance(edition, dict) or set(edition) - {"trade_history"} != {"description", "logo_alt", "banner_alt"}:
             fail("editions", "fields")
-        cleaned[language] = {key: plain(edition[key], key, 2000 if key == "description" else 200, contact=True) for key in edition}
+        cleaned[language] = {key: plain(edition[key], key, 2000 if key in {"description", "trade_history"} else 200, contact=True) for key in edition}
     result = {"source_locale": locale, "editions": cleaned, **{key: plain(data[key], key, 80, contact=True) for key in ("country", "city")}}
     for role in ("logo", "banner"):
         result[role] = str(identifier(data[role], role)) if data[role] is not None else None

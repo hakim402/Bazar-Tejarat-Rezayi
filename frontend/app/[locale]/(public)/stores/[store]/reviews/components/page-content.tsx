@@ -12,6 +12,7 @@ import type { PublicStore } from "../../../../../../../features/marketplace/type
 import { Pagination } from "../../../../../../../features/marketplace/components/filters";
 import { RatingStars } from "../../../../../../../features/marketplace/components/cards";
 import { marketplaceCopy } from "../../../../../../../features/marketplace/copy";
+import { reviewCriteria, reviewLabels, type ReviewCriterion } from "../../../../../../../features/aftercare/review-criteria";
 import { aftercareCopy } from "../../../../../../../features/aftercare/copy";
 import { localTimestamp } from "../../../../../../../features/messaging/api";
 import { StoreShell } from "../../components/store-shell";
@@ -19,6 +20,7 @@ import { StoreShell } from "../../components/store-shell";
 type PublicReview = {
 	reviewer: "buyer";
 	rating: number;
+	criteria?: Record<ReviewCriterion, number> | null;
 	text: string;
 	language: string;
 	created_at: string;
@@ -148,13 +150,23 @@ export async function PageContent({
 											/>
 											<bdi className="text-sm font-bold">{review.rating}/5</bdi>
 										</p>
-										<p
+										{review.criteria && (
+											<dl className="m-0 grid grid-cols-1 gap-x-4 gap-y-1 text-sm sm:grid-cols-2">
+												{reviewCriteria.map((key, index) => (
+													<div key={key} className="flex flex-wrap justify-between gap-x-2">
+														<dt className="text-muted">{reviewLabels[locale][index]}</dt>
+														<dd className="m-0"><bdi>{review.criteria?.[key]}/5</bdi></dd>
+													</div>
+												))}
+											</dl>
+										)}
+										{review.text && <p
 											lang={review.language}
 											dir="auto"
 											className="whitespace-pre-wrap break-words"
 										>
 											{review.text}
-										</p>
+										</p>}
 										<p className="text-sm text-muted">
 											<bdi>{review.language}</bdi> ·{" "}
 											<bdi>{localTimestamp(review.created_at, locale)}</bdi>

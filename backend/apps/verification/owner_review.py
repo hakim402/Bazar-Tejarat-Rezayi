@@ -102,9 +102,14 @@ def workflow(admin, request, pk):
         ("business_type", ADMIN_COPY["review_activity"]), ("location", ADMIN_COPY["review_location"]),
         ("contact_phone", ADMIN_COPY["review_phone"]), ("representative", ADMIN_COPY["review_representative"]),
     )
+    if case.checklist_version >= 2:
+        fields += tuple((key, t[key]) for key in (
+            "first_name", "last_name", "gender", "birth_date", "preferred_language", "about",
+            "public_latitude", "public_longitude",
+        ))
     evidence = list(case.evidence.order_by("category", "created_at", "pk")) if can_read else []
     rows = []
-    for category in categories(case.profile):
+    for category in categories(case.profile, case):
         rows.append({
             "label": t[category], "requested": case.alternative_requests.get(category),
             "accepted": case.accepted_alternatives.get(category),

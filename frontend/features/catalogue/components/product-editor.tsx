@@ -17,9 +17,16 @@ import {
 	Send,
 	RotateCcw,
 	ImagePlus,
+	ChevronDown,
+	LoaderCircle,
 } from "lucide-react";
 import { Button } from "./product-controls";
-import { EmptyState } from "../../../components/ui/empty-state";
+import {
+	Collapsible,
+	CollapsibleContent,
+	CollapsibleTrigger,
+} from "../../../components/shadcn/collapsible";
+import { Button as ShadcnButton } from "../../../components/shadcn/button";
 import { Icon } from "../../../components/ui/icon";
 import { ProductSection as SectionCard } from "./product-controls";
 import { apiOrigin } from "../../../lib/api/client";
@@ -30,9 +37,18 @@ import {
 	sellerProductsCopy,
 } from "../../../lib/i18n/seller-products";
 import type { ProductBody, ProductDetail, Taxonomy } from "../types";
-import { CatalogueValidation, Control, Attributes } from "./catalogue-fields";
+import {
+	CatalogueValidation,
+	Control,
+	Attributes,
+	fieldId,
+} from "./catalogue-fields";
 import { VariantEditor, VariantPrices } from "./variant-editor";
 import { ProductSteps, productStepForIssue } from "./product-steps";
+
+import { ProductVideo } from "./product-video";
+import { mediaCopy } from "../media-copy";
+import type { MediaUploadStage } from "../media-upload";
 
 export function ProductEditor({
 	locale,
@@ -50,6 +66,8 @@ export function ProductEditor({
 	canSubmit,
 	prices,
 	onUpload,
+	onUploadVideo,
+	mediaUpload,
 }: {
 	locale: Locale;
 	body: ProductBody;
@@ -66,11 +84,16 @@ export function ProductEditor({
 	onStepChange: (step: number) => void;
 	prices?: ReactNode;
 	onUpload: (file: File) => void;
+	onUploadVideo: (file: File) => void;
+	mediaUpload: MediaUploadStage | null;
 }) {
 	const t = catalogueCopy[locale];
 	const s = sellerProductsCopy[locale];
+	const media = mediaCopy[locale];
 	const category = taxonomy.categories.find((c) => c.code === body.category);
 	const [dropping, setDropping] = useState(false);
+	const [openPhotoDetails, setOpenPhotoDetails] = useState<string[]>([]);
+	const [visibleStagedPhotos, setVisibleStagedPhotos] = useState(6);
 	const flow = productFlowCopy[locale];
 	const form = useRef<HTMLFormElement>(null);
 	const { issues } = useContext(CatalogueValidation);
@@ -110,9 +133,13 @@ export function ProductEditor({
 		if (file && !busy) onUpload(file);
 	}
 	const staged = (id: string) => item.images.find((image) => image.id === id);
-	const availableImages = item.images.filter(
-		(image) => !body.images.some((ref) => ref.id === image.id),
-	);
+	const availableImages = item.images
+		.filter((image) => !body.images.some((ref) => ref.id === image.id))
+		.reverse();
+	const photoUpload =
+		mediaUpload === "preparingPhoto" || mediaUpload === "uploadingPhoto"
+			? mediaUpload
+			: null;
 	return (
 		<div className="mx-auto w-full max-w-4xl space-y-6">
 			<ProductSteps
@@ -264,22 +291,20 @@ export function ProductEditor({
 						hidden={step !== 3}
 						data-product-step="3"
 						tabIndex={-1}
-						className="min-w-0 outline-none"
+						className="min-w-0 space-y-4 outline-none"
 					>
 						<SectionCard
-							id="product-photos"
+							id={fieldId("body.images")}
+							tabIndex={-1}
 							className="scroll-mt-28"
 							title={s.photos}
 							description={s.photosHelp}
 						>
-							<p className="mb-3 text-caption text-muted">{t.imageRule}</p>
 							<label
 								htmlFor="catalogue-file"
-								className={`relative flex min-w-0 cursor-pointer flex-col items-center gap-2 rounded-2xl border border-dashed border-solid p-6 text-center focus-within:ring-2 focus-within:ring-action/40 transition-colors duration-150 motion-reduce:transition-none ${
-									dropping
-										? "border-action bg-info"
-										: "border-action/25 bg-info/25 hover:border-action/60 hover:bg-info/50"
-								}`}
+								className={`relative flex min-w-0 flex-wrap items-center gap-3 rounded-xl border border-dashed border-solid px-3 py-3 focus-within:ring-2 focus-within:ring-action/40 transition-colors motion-reduce:transition-none ${
+									dropping ? "border-action bg-info" : "border-border bg-page"
+								} ${busy ? "cursor-default" : "cursor-pointer hover:border-action/60 hover:bg-info/50"}`}
 								onDragOver={(e) => {
 									e.preventDefault();
 									e.dataTransfer.dropEffect = busy ? "none" : "copy";
@@ -293,31 +318,52 @@ export function ProductEditor({
 									if (file && !busy) onUpload(file);
 								}}
 							>
-								<span className="mb-1 flex size-12 items-center justify-center rounded-2xl bg-surface text-action shadow-xs">
-									<CloudUpload className="size-6" />
+								<span className="grid size-9 shrink-0 place-items-center rounded-lg bg-info text-action">
+									{photoUpload ? (
+										<LoaderCircle className="size-5 motion-safe:animate-spin" />
+									) : (
+										<CloudUpload className="size-5" />
+									)}
 								</span>
-								<span className="text-sm font-semibold text-action">
-									{t.upload}
+								<span className="min-w-0 flex-1">
+									<span className="block text-sm font-semibold text-action">
+										{t.upload}
+									</span>
+									<span
+										id="catalogue-photo-limits"
+										className="block text-caption text-muted"
+									>
+										{t.imageRule}
+									</span>
 								</span>
-								<span className="text-caption text-muted">{t.dropHint}</span>
 								<input
 									className="sr-only"
 									disabled={busy}
 									id="catalogue-file"
 									type="file"
 									accept="image/jpeg,image/png,image/webp"
+									aria-label={t.upload}
+									aria-describedby="catalogue-photo-limits"
 									onChange={fileChanged}
 								/>
 							</label>
+							{photoUpload && (
+								<p role="status" className="m-0 mt-2 text-sm text-muted">
+									{media[photoUpload]}
+								</p>
+							)}
 							{body.images.length ? (
-								<div className="mt-5 grid grid-cols-1 gap-4">
+								<div className="mt-4 grid min-w-0 gap-2">
+									<h3 className="m-0 text-sm font-semibold">
+										{media.attachedPhotos}
+									</h3>
 									{body.images.map((image, index) => (
 										<div
 											key={image.id}
-											className="grid min-w-0 grid-cols-1 gap-4 rounded-2xl border border-solid border-border bg-surface p-4 sm:grid-cols-2"
+											className="grid min-w-0 gap-2 rounded-xl border border-solid border-border bg-surface p-3"
 										>
-											<div className="flex min-w-0 items-center gap-4 sm:col-span-2">
-												<span className="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-solid border-border bg-page">
+											<div className="flex min-w-0 flex-wrap items-center gap-3">
+												<span className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-solid border-border bg-page">
 													{staged(image.id) ? (
 														<Image
 															unoptimized
@@ -335,170 +381,223 @@ export function ProductEditor({
 														<Icon name="image" className="size-6 text-muted" />
 													)}
 												</span>
-												<p className="min-w-0 text-sm font-bold text-foreground wrap-anywhere">
+												<p className="m-0 min-w-0 flex-1 text-sm font-semibold text-foreground wrap-anywhere">
 													{index === 0
 														? t.cover
 														: `${t.imageLabel} ${index + 1}`}
 												</p>
-											</div>
-											<Control
-												path={`body.images.${index}.alt`}
-												label={t.alt}
-												maxLength={200}
-												value={image.alt}
-												onChange={(alt) =>
-													update({
-														images: body.images.map((ref) =>
-															ref.id === image.id ? { ...ref, alt } : ref,
-														),
-													})
-												}
-											/>
-											<Control
-												path={`body.images.${index}.variant`}
-												label={s.options}
-												value={image.variant ?? ""}
-												options={[
-													{ value: "", label: s.allOptions },
-													...body.variants
-														.filter((v) => v.id)
-														.map((v) => ({
-															value: v.id as string,
-															label: v.sku,
-														})),
-												]}
-												onChange={(variant) =>
-													update({
-														images: body.images.map((ref) =>
-															ref.id === image.id
-																? { ...ref, variant: variant || null }
-																: ref,
-														),
-													})
-												}
-											/>
-											<div className="flex flex-wrap justify-end gap-2 border-t border-border pt-3 sm:col-span-2">
-												{index > 0 && (
+												<div className="ms-auto flex flex-wrap gap-1.5">
+													{index > 0 && (
+														<Button
+															variant="secondary"
+															compact
+															onClick={() =>
+																update({
+																	images: [
+																		image,
+																		...body.images.filter(
+																			(ref) => ref.id !== image.id,
+																		),
+																	],
+																})
+															}
+														>
+															{t.cover}
+														</Button>
+													)}
 													<Button
 														variant="secondary"
+														compact
+														disabled={index === 0}
+														title={t.up}
+														onClick={() => {
+															const images = [...body.images];
+															[images[index - 1], images[index]] = [
+																images[index],
+																images[index - 1],
+															];
+															update({ images });
+														}}
+													>
+														<ArrowUp className="size-4" />
+														<span className="sr-only">{t.up}</span>
+													</Button>
+													<Button
+														variant="secondary"
+														compact
 														onClick={() =>
 															update({
-																images: [
-																	image,
-																	...body.images.filter(
-																		(ref) => ref.id !== image.id,
-																	),
-																],
+																images: body.images.filter(
+																	(ref) => ref.id !== image.id,
+																),
 															})
 														}
 													>
-														{t.cover}
+														<Trash2 className="size-4" />
+														{t.remove}
 													</Button>
-												)}
-												<Button
-													variant="secondary"
-													disabled={index === 0}
-													title={t.up}
-													onClick={() => {
-														const images = [...body.images];
-														[images[index - 1], images[index]] = [
-															images[index],
-															images[index - 1],
-														];
-														update({ images });
-													}}
-												>
-													<ArrowUp className="size-4" />
-													<span className="sr-only">{t.up}</span>
-												</Button>
-												<Button
-													variant="secondary"
-													onClick={() =>
-														update({
-															images: body.images.filter(
-																(ref) => ref.id !== image.id,
-															),
-														})
-													}
-												>
-													<Trash2 className="size-4" />
-													{t.remove}
-												</Button>
+												</div>
 											</div>
+											<Collapsible
+												open={
+													openPhotoDetails.includes(image.id) ||
+													issues.some(({ path }) =>
+														path.startsWith(`body.images.${index}.`),
+													)
+												}
+												onOpenChange={(open) =>
+													setOpenPhotoDetails((current) =>
+														open
+															? [...current, image.id]
+															: current.filter((id) => id !== image.id),
+													)
+												}
+											>
+												<CollapsibleTrigger asChild>
+													<ShadcnButton
+														type="button"
+														variant="ghost"
+														size="sm"
+														className="group min-h-9 text-muted"
+													>
+														{media.photoDetails}
+														<ChevronDown className="size-3.5 group-data-[state=open]:rotate-180" />
+													</ShadcnButton>
+												</CollapsibleTrigger>
+												<CollapsibleContent className="grid min-w-0 gap-3 pt-2 sm:grid-cols-2">
+													<Control
+														path={`body.images.${index}.alt`}
+														label={t.alt}
+														maxLength={200}
+														value={image.alt}
+														onChange={(alt) =>
+															update({
+																images: body.images.map((ref) =>
+																	ref.id === image.id ? { ...ref, alt } : ref,
+																),
+															})
+														}
+													/>
+													<Control
+														path={`body.images.${index}.variant`}
+														label={s.options}
+														value={image.variant ?? ""}
+														options={[
+															{ value: "", label: s.allOptions },
+															...body.variants
+																.filter((v) => v.id)
+																.map((v) => ({
+																	value: v.id as string,
+																	label: v.sku,
+																})),
+														]}
+														onChange={(variant) =>
+															update({
+																images: body.images.map((ref) =>
+																	ref.id === image.id
+																		? { ...ref, variant: variant || null }
+																		: ref,
+																),
+															})
+														}
+													/>
+												</CollapsibleContent>
+											</Collapsible>
 										</div>
 									))}
 								</div>
 							) : (
-								<EmptyState
-									className="mt-4"
-									borderless
-									icon="image"
-									title={t.noImages}
-									description={t.noImagesHelp}
-								/>
+								<p className="m-0 mt-3 text-sm text-muted">
+									{media.coverRequired}
+								</p>
 							)}
-							<div className="mt-5 space-y-3 border-t border-border pt-4">
-								<h3 className="text-body font-semibold text-foreground">
-									{s.readyPhotos}
-								</h3>
-								<p className="text-caption text-muted">{s.photoLimit}</p>
-								{availableImages.length ? (
+							{availableImages.length > 0 && (
+								<div className="mt-4 space-y-3 border-t border-border pt-3">
+									<h3 className="text-body font-semibold text-foreground">
+										{s.readyPhotos}
+									</h3>
+									<p className="text-caption text-muted">{s.photoLimit}</p>
 									<div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-										{availableImages.map((image, index) => (
-											<div
-												key={image.id}
-												className="min-w-0 space-y-2 rounded-xl border border-solid border-border bg-surface p-2.5"
-											>
-												<div className="flex h-28 items-center justify-center overflow-hidden rounded-control bg-surface">
-													<Image
-														unoptimized
-														loading="lazy"
-														className="h-full w-full object-contain"
-														src={
-															apiOrigin(process.env.NEXT_PUBLIC_API_URL) +
-															image.url
-														}
-														alt={`${t.imageLabel} ${index + 1}`}
-														width={image.width}
-														height={image.height}
-													/>
-												</div>
-												<p className="text-caption text-muted">
-													<bdi dir="ltr">
-														{image.width} × {image.height}
-													</bdi>
-												</p>
-												<Button
-													variant="secondary"
-													className="w-full"
-													disabled={busy || body.images.length >= 12}
-													aria-label={`${s.attachPhoto} · ${t.imageLabel} ${index + 1}`}
-													onClick={() => {
-														if (
-															!busy &&
-															body.images.length < 12 &&
-															!body.images.some((ref) => ref.id === image.id)
-														) {
-															update({
-																images: [
-																	...body.images,
-																	{ id: image.id, alt: "", variant: null },
-																],
-															});
-														}
-													}}
+										{availableImages
+											.slice(0, visibleStagedPhotos)
+											.map((image, index) => (
+												<div
+													key={image.id}
+													className="min-w-0 space-y-2 rounded-xl border border-solid border-border bg-surface p-2.5"
 												>
-													<ImagePlus className="size-4" />
-													{s.attachPhoto}
-												</Button>
-											</div>
-										))}
+													<div className="flex h-28 items-center justify-center overflow-hidden rounded-control bg-surface">
+														<Image
+															unoptimized
+															loading="lazy"
+															className="h-full w-full object-contain"
+															src={
+																apiOrigin(process.env.NEXT_PUBLIC_API_URL) +
+																image.url
+															}
+															alt={`${t.imageLabel} ${index + 1}`}
+															width={image.width}
+															height={image.height}
+														/>
+													</div>
+													<p className="text-caption text-muted">
+														<bdi dir="ltr">
+															{image.width} × {image.height}
+														</bdi>
+													</p>
+													<Button
+														variant={
+															!body.images.length && index === 0
+																? "primary"
+																: "secondary"
+														}
+														compact
+														className="w-full"
+														disabled={busy || body.images.length >= 12}
+														aria-label={`${s.attachPhoto} · ${t.imageLabel} ${index + 1}`}
+														onClick={() => {
+															if (
+																!busy &&
+																body.images.length < 12 &&
+																!body.images.some((ref) => ref.id === image.id)
+															) {
+																update({
+																	images: [
+																		...body.images,
+																		{ id: image.id, alt: "", variant: null },
+																	],
+																});
+															}
+														}}
+													>
+														<ImagePlus className="size-4" />
+														{s.attachPhoto}
+													</Button>
+												</div>
+											))}
 									</div>
-								) : (
-									<p className="text-caption text-muted">{s.noStaged}</p>
-								)}
-							</div>
+									{availableImages.length > visibleStagedPhotos && (
+										<Button
+											compact
+											variant="secondary"
+											onClick={() =>
+												setVisibleStagedPhotos((count) => count + 6)
+											}
+										>
+											{media.morePhotos}
+										</Button>
+									)}
+								</div>
+							)}
 						</SectionCard>
+						<ProductVideo
+							locale={locale}
+							videos={item.videos ?? []}
+							selected={body.video}
+							busy={busy}
+							uploading={mediaUpload === "uploadingVideo"}
+							onUpload={onUploadVideo}
+							onChange={(video) => update({ video })}
+						/>
 					</div>
 				</fieldset>
 			</form>

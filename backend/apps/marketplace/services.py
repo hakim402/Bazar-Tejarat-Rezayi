@@ -15,7 +15,7 @@ from apps.organizations.access import assert_version, Conflict
 from apps.organizations.models import BusinessProfile
 from apps.verification.models import ReviewCase
 from . import access, validation as v
-from .models import Store, StoreRevision, StoreMedia, StoreEvent, FeaturedStore
+from .models import Store, StoreRevision, StoreMedia, StoreEvent, FeaturedStore, StoreFollow
 
 
 def persist(record, **kwargs):
@@ -104,6 +104,15 @@ def seller_action(actor, profile_id, data):
     persist(revision)
     bump(actor, store, "seller_" + action, revision)
     return store
+
+
+@transaction.atomic
+def set_follow(buyer, profile, following):
+    Account.objects.select_for_update().get(pk=buyer.pk)
+    if following:
+        StoreFollow.objects.get_or_create(buyer=buyer, profile=profile)
+    else:
+        StoreFollow.objects.filter(buyer=buyer, profile=profile).delete()
 
 
 def reviewers(profile):

@@ -6,6 +6,52 @@ import { reviewFlowCopy } from "@/lib/i18n/review-flow";
 import type { Locale } from "@/lib/i18n/locales";
 import type { Profile } from "../api/organizations";
 
+function previousApproval(profile: Profile) {
+	const approved = profile.effective_approval as {
+		revision: number;
+		details: Record<string, string>;
+	} | null;
+	return approved?.revision !== profile.revision ? approved : null;
+}
+
+export function ApprovedRevisionDetails({
+	profile,
+	locale,
+}: {
+	profile: Profile;
+	locale: Locale;
+}) {
+	const approved = previousApproval(profile);
+	if (!approved || !profile.can_manage) return null;
+	const t = reviewFlowCopy[locale];
+	const labels = organizationCopy[locale];
+	return (
+		<details className="border-0 border-t border-solid border-border pt-2">
+			<summary className="cursor-pointer py-1 font-medium text-action">
+				{t.approvedDetails} · {t.revision}{" "}
+				{new Intl.NumberFormat(locale).format(approved.revision)}
+			</summary>
+			<dl className="m-0 divide-y divide-border">
+				{Object.entries(approved.details)
+					.filter(([, value]) => typeof value === "string" && value.trim())
+					.map(([key, value]) => (
+						<div
+							key={key}
+							className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-3 py-2"
+						>
+							<dt className="text-muted">
+								{labels[key as keyof typeof labels] ?? key}
+							</dt>
+							<dd className="m-0 break-words">
+								<bdi>{value}</bdi>
+							</dd>
+						</div>
+					))}
+			</dl>
+		</details>
+	);
+}
+
 export function ApprovalStatus({
 	profile,
 	locale,
@@ -14,12 +60,7 @@ export function ApprovalStatus({
 	locale: Locale;
 }) {
 	const t = reviewFlowCopy[locale];
-	const labels = organizationCopy[locale];
-	const approved = profile.effective_approval as {
-		revision: number;
-		details: Record<string, string>;
-	} | null;
-	const replacement = approved && approved.revision !== profile.revision;
+	const replacement = previousApproval(profile);
 	const rejected =
 		profile.review_status === "rejected" ||
 		profile.review_status === "needs_information";
@@ -54,31 +95,7 @@ export function ApprovalStatus({
 					{t.reason} · {profile.review_reason}
 				</p>
 			)}
-			{approved && replacement && profile.can_manage && (
-				<details className="border-0 border-t border-solid border-border pt-2">
-					<summary className="cursor-pointer py-1 font-medium text-action">
-						{t.approvedDetails} · {t.revision}{" "}
-						{new Intl.NumberFormat(locale).format(approved.revision)}
-					</summary>
-					<dl className="m-0 divide-y divide-border">
-						{Object.entries(approved.details)
-							.filter(([, value]) => typeof value === "string" && value.trim())
-							.map(([key, value]) => (
-								<div
-									key={key}
-									className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-3 py-2"
-								>
-									<dt className="text-muted">
-										{labels[key as keyof typeof labels] ?? key}
-									</dt>
-									<dd className="m-0 break-words">
-										<bdi>{value}</bdi>
-									</dd>
-								</div>
-							))}
-					</dl>
-				</details>
-			)}
+			<ApprovedRevisionDetails profile={profile} locale={locale} />
 		</div>
 	);
 }

@@ -44,6 +44,7 @@ export type Variant = {
 	retail?: string | null;
 	wholesale?: string | null;
 };
+export type ProductVideoAsset = components["schemas"]["CatalogueVideo"];
 export type ImageRef = { id: string; alt: string; variant?: string | null };
 export type ProductBody = {
 	attribute_labels?: Record<string, Labels>;
@@ -55,6 +56,7 @@ export type ProductBody = {
 	attributes: Record<string, string | boolean>;
 	variants: Variant[];
 	images: ImageRef[];
+	video?: string | null;
 };
 export type Revision = {
 	id: string;
@@ -92,6 +94,7 @@ export type ProductDetail = {
 	published: string | null;
 	revisions: Revision[];
 	images: { id: string; width: number; height: number; url: string }[];
+	videos?: ProductVideoAsset[];
 	prices: Price[];
 	price_history: {
 		variant: string;

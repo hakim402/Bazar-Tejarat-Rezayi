@@ -140,11 +140,13 @@ def ready():
             ("organizations", "0002_effective_business_approval"),
             ("notifications", "0007_review_decision_notices"),
         }
-        if not required_reviews.issubset(applied):
+        from .seller_features_schema import REQUIRED_MIGRATIONS, verify as verify_seller_features
+        if not (required_reviews | REQUIRED_MIGRATIONS).issubset(applied):
             return False
         with connection.cursor() as cursor:
             verify_content(cursor)
             verify_reviews(cursor)
+            verify_seller_features(cursor)
         return True
     except (DatabaseError, RuntimeError, OSError, ValueError):
         return False
@@ -207,5 +209,7 @@ def structural_inventory(cursor, *, include_content=False):
             rows = financial_rows(name, rows)
             from .review_schema import financial_rows as review_rows
             rows = review_rows(name, rows)
+            from .seller_features_schema import financial_rows as seller_rows
+            rows = seller_rows(name, rows)
         result[name] = rows
     return result

@@ -25,7 +25,9 @@ import {
 	sellerProductsCopy,
 } from "../../../lib/i18n/seller-products";
 import { direction, languageNames } from "../../../lib/i18n/locales";
+import { ApiError } from "../../../lib/api/client";
 import { AccountError } from "../../../lib/api/private-client";
+import type { components } from "../../../lib/api/schema.d";
 import {
 	accountSession,
 	ACCOUNT_SESSION_CHANGED,
@@ -60,6 +62,13 @@ import {
 import { CatalogueOverview } from "./catalogue-overview";
 import { ProductPagination } from "./product-pagination";
 import { ProductEditor } from "./product-editor";
+import { videoCopy } from "../video-copy";
+import { mediaCopy } from "../media-copy";
+import {
+	mediaUploadMaxBytes,
+	prepareProductPhoto,
+	type MediaUploadStage,
+} from "../media-upload";
 import { LivePrices } from "./live-prices";
 import { productStepForIssue } from "./product-steps";
 
@@ -87,6 +96,7 @@ function blank(locale: Locale): ProductBody {
 			},
 		],
 		images: [],
+		video: null,
 	};
 }
 export function CatalogueWorkspace({
@@ -138,6 +148,7 @@ export function CatalogueWorkspace({
 		[busy, setBusy] = useState(false),
 		[blocked, setBlocked] = useState(false);
 	const [step, setStep] = useState(1);
+	const [mediaUpload, setMediaUpload] = useState<MediaUploadStage | null>(null);
 	const [cardAction, setCardAction] = useState<{
 		id: string;
 		action: "publish" | "unpublish";
@@ -244,6 +255,7 @@ export function CatalogueWorkspace({
 		setStep(1);
 		setItem(null);
 		setBody(null);
+		setMediaUpload(null);
 		setTaxonomy(null);
 		setSelected(null);
 		setBaseline("");
@@ -262,7 +274,9 @@ export function CatalogueWorkspace({
 				value.revisions.find((row) => row.id === revisionId) ??
 				value.revisions[0] ??
 				null;
-			const next = revision?.body ?? blank(locale);
+			const next = revision
+				? { ...revision.body, video: revision.body.video ?? null }
+				: blank(locale);
 			setItem(value);
 			setSelected(revision);
 			setBody(next);
@@ -356,10 +370,11 @@ export function CatalogueWorkspace({
 		window.addEventListener("focus", verify);
 		return () => window.removeEventListener("focus", verify);
 	}, [context, id, identity, deny]);
-	async function run(
-		task: () => Promise<Operation>,
-		after?: (fresh: ProductDetail, result: Operation) => void,
+	async function run<Result extends { version: number }>(
+		task: () => Promise<Result>,
+		after?: (fresh: ProductDetail, result: Result) => void,
 		successMessage = productFlowCopy[locale].savedToast,
+		mergeUpload?: (current: ProductDetail, result: Result) => ProductDetail,
 	) {
 		if (!item || busy || blocked || write.current) return false;
 		const owner = Symbol(),
@@ -378,7 +393,10 @@ export function CatalogueWorkspace({
 			const result = await task();
 			acknowledged = true;
 			if (mine !== generation.current) return false;
-			const fresh = await api<ProductDetail>(context, `products/${item.id}/`);
+			const fresh =
+				mergeUpload && result.version === item.version + 1
+					? mergeUpload(item, result)
+					: await api<ProductDetail>(context, `products/${item.id}/`);
 			if (mine !== generation.current) return false;
 			setItem(fresh);
 			after?.(fresh, result);
@@ -401,7 +419,8 @@ export function CatalogueWorkspace({
 				if (
 					acknowledged ||
 					!(error instanceof AccountError) ||
-					(error.status ?? 0) >= 500
+					((error.status ?? 0) >= 500 &&
+						error.code !== "video_processing_unavailable")
 				)
 					setBlocked(true);
 			}
@@ -409,6 +428,75 @@ export function CatalogueWorkspace({
 		} finally {
 			if (write.current === owner) write.current = null;
 			if (mine === generation.current) setBusy(false);
+		}
+	}
+
+	async function uploadMedia(kind: "image" | "video", file: File) {
+		if (!item || busy || blocked || priceDirty || write.current) return;
+		const messages = mediaCopy[locale];
+		if (!file.size || file.size > mediaUploadMaxBytes) {
+			const message = kind === "image" ? t.imageRule : videoCopy[locale].size;
+			toast.error(message);
+			setFeedback({
+				message,
+				issues: [
+					kind === "image"
+						? { path: "file", code: "image_size" }
+						: { path: "body.video", code: "video_size" },
+				],
+			});
+			return;
+		}
+		const mine = generation.current;
+		setMediaUpload(kind === "image" ? "preparingPhoto" : "uploadingVideo");
+		try {
+			await run(
+				async () => {
+					const prepared =
+						kind === "image" ? await prepareProductPhoto(file) : file;
+					if (generation.current !== mine) throw new ApiError("cancelled");
+					if (kind === "image") setMediaUpload("uploadingPhoto");
+					const data = new FormData();
+					data.set("version", String(item.version));
+					data.set("file", prepared);
+					const path = `products/${item.id}`;
+					if (kind === "image") {
+						const asset = await api<components["schemas"]["CatalogueImage"]>(
+							context,
+							`${path}/images/`,
+							data,
+							"POST",
+							{ timeoutMs: 120_000 },
+						);
+						return { kind, asset, version: asset.version };
+					}
+					const asset = await api<
+						components["schemas"]["CatalogueVideoUpload"]
+					>(context, `${path}/videos/`, data, "POST", { timeoutMs: 120_000 });
+					return { kind, asset, version: asset.version };
+				},
+				(_fresh, result) => {
+					if (result.kind === "video")
+						setBody(
+							(current) => current && { ...current, video: result.asset.id },
+						);
+				},
+				kind === "image" ? messages.photoUploaded : messages.videoUploaded,
+				(current, result) =>
+					result.kind === "image"
+						? {
+								...current,
+								version: result.version,
+								images: [...current.images, result.asset],
+							}
+						: {
+								...current,
+								version: result.version,
+								videos: [result.asset, ...(current.videos ?? [])],
+							},
+			);
+		} finally {
+			if (mine === generation.current) setMediaUpload(null);
 		}
 	}
 	async function refresh() {
@@ -495,6 +583,16 @@ export function CatalogueWorkspace({
 			item.revisions.some((row) => row.state === "submitted")
 		)
 			return;
+		if (!body.images.length) {
+			const message = mediaCopy[locale].coverRequired;
+			setStep(3);
+			setFeedback({
+				message: t.invalid,
+				issues: [{ path: "body.images", code: "required" }],
+			});
+			toast.error(message);
+			return;
+		}
 		const target: { current: { version: number; revision: string } | null } = {
 			current:
 				selected?.state === "draft" && !sourceDirty
@@ -805,23 +903,28 @@ export function CatalogueWorkspace({
 							busy={busy || priceDirty || blocked}
 							dirty={sourceDirty || !selected}
 							onReload={() => guard.choose(() => void refresh())}
-							onChange={setBody}
-							onSave={() => void saveDraft()}
-							onUpload={(file) => {
-								if (file.size > 8 * 1024 * 1024) {
-									setFeedback({
-										message: t.imageRule,
-										issues: [{ path: "file", code: "image_size" }],
+							onChange={(next) => {
+								setBody(next);
+								if (next.images.length > 0)
+									setFeedback((current) => {
+										if (
+											!current?.issues.some(
+												({ path, code }) =>
+													path === "body.images" && code === "required",
+											)
+										)
+											return current;
+										const issues = current.issues.filter(
+											({ path, code }) =>
+												path !== "body.images" || code !== "required",
+										);
+										return issues.length ? { ...current, issues } : null;
 									});
-									return;
-								}
-								const data = new FormData();
-								data.set("version", String(item.version));
-								data.set("file", file);
-								void run(() =>
-									api<Operation>(context, `products/${item.id}/images/`, data),
-								);
 							}}
+							onSave={() => void saveDraft()}
+							mediaUpload={mediaUpload}
+							onUploadVideo={(file) => void uploadMedia("video", file)}
+							onUpload={(file) => void uploadMedia("image", file)}
 						/>
 						<details className="mx-auto w-full max-w-4xl rounded-2xl border border-border bg-surface p-5">
 							<summary className="min-h-11 cursor-pointer text-sm font-semibold">

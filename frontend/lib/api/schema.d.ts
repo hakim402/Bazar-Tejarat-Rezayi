@@ -516,6 +516,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/catalogue/{context}/products/{id}/videos/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["catalogue_video_upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/catalogue/{context}/taxonomy/": {
         parameters: {
             query?: never;
@@ -524,6 +540,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["catalogue_taxonomy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalogue/{context}/videos/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["catalogue_private_video"];
         put?: never;
         post?: never;
         delete?: never;
@@ -556,6 +588,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["catalogue_published"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalogue/videos/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["catalogue_public_video"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1102,6 +1150,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["inventory_configure"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/marketplace/buyer/stores/{id}/follow/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["buyer_store_follow_status"];
+        put?: never;
+        post: operations["buyer_store_follow"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3274,6 +3338,7 @@ export interface components {
         ApplicationActionRequest: {
             version: number;
             action: components["schemas"]["ApplicationActionActionEnum"];
+            profile?: components["schemas"]["BusinessProfileUpdateRequest"];
             alternative_requests?: {
                 [key: string]: string;
             };
@@ -3373,6 +3438,16 @@ export interface components {
          * @enum {string}
          */
         BusinessProfileKindEnum: "individual" | "company" | "business";
+        BusinessProfileUpdateRequest: {
+            display_name: string;
+            legal_name?: string;
+            business_type?: string;
+            contact_phone?: string;
+            location?: string;
+            representative?: string;
+            version: number;
+            registration?: components["schemas"]["RegistrationFieldsRequest"];
+        };
         BuyerQueues: {
             cancellations: number;
             disputes: number;
@@ -3521,6 +3596,7 @@ export interface components {
                 [key: string]: string;
             };
             categories: string[];
+            checklist_version: number;
             alternative_requests: {
                 [key: string]: string;
             };
@@ -3557,6 +3633,8 @@ export interface components {
             attributes?: unknown;
             variants: components["schemas"]["CatalogueVariantInputRequest"][];
             images: components["schemas"]["CatalogueImageRefRequest"][];
+            /** Format: uuid */
+            video?: string | null;
         };
         CatalogueCreateRequest: {
             /** Format: uuid */
@@ -3579,6 +3657,7 @@ export interface components {
             published: string | null;
             revisions: components["schemas"]["CatalogueRevision"][];
             images: unknown[];
+            videos: components["schemas"]["CatalogueVideo"][];
             prices: unknown[];
             price_history: unknown[];
             translations: unknown[];
@@ -3596,7 +3675,7 @@ export interface components {
         CatalogueImageRefRequest: {
             /** Format: uuid */
             id: string;
-            alt: string;
+            alt?: string;
             /** Format: uuid */
             variant?: string | null;
         };
@@ -3669,6 +3748,19 @@ export interface components {
             active: boolean;
             retail?: string | null;
             wholesale?: string | null;
+        };
+        CatalogueVideo: {
+            /** Format: uuid */
+            id: string;
+            duration_ms: number;
+            url: string;
+        };
+        CatalogueVideoUpload: {
+            /** Format: uuid */
+            id: string;
+            duration_ms: number;
+            url: string;
+            version: number;
         };
         /**
          * @description * `whatsapp` - whatsapp
@@ -4424,9 +4516,12 @@ export interface components {
          *     * `business` - business
          *     * `representative_identity` - representative_identity
          *     * `representative_authority` - representative_authority
+         *     * `seller_photo` - seller_photo
+         *     * `workplace_photo` - workplace_photo
+         *     * `business_license` - business_license
          * @enum {string}
          */
-        EvidenceUploadCategoryEnum: "identity" | "business" | "representative_identity" | "representative_authority";
+        EvidenceUploadCategoryEnum: "identity" | "business" | "representative_identity" | "representative_authority" | "seller_photo" | "workplace_photo" | "business_license";
         EvidenceUploadRequest: {
             version: number;
             category: components["schemas"]["EvidenceUploadCategoryEnum"];
@@ -4886,6 +4981,7 @@ export interface components {
             body: components["schemas"]["MarketplaceBody"];
             variants: components["schemas"]["MarketplaceVariant"][];
             images: components["schemas"]["MarketplaceAsset"][];
+            video?: components["schemas"]["CatalogueVideo"];
             store: components["schemas"]["MarketplaceStore"];
         };
         MarketplaceProducts: {
@@ -4898,7 +4994,9 @@ export interface components {
         };
         MarketplaceReview: {
             reviewer: components["schemas"]["ReviewerEnum"];
+            /** Format: double */
             rating: number;
+            criteria: components["schemas"]["ReviewCriteria"] | null;
             text: string;
             language: components["schemas"]["LocaleEnum"];
             /** Format: date-time */
@@ -4938,6 +5036,10 @@ export interface components {
             featured: boolean;
             verified_business: boolean;
             contacts?: components["schemas"]["MarketplaceContact"][];
+            /** Format: date-time */
+            approved_at?: string | null;
+            shop_pin?: components["schemas"]["ShopPin"];
+            trade_history?: string;
             review_summary?: components["schemas"]["MarketplaceReviewSummary"];
             logo: components["schemas"]["MarketplaceAsset"] | null;
             banner: components["schemas"]["MarketplaceAsset"] | null;
@@ -5327,6 +5429,7 @@ export interface components {
             location?: string;
             representative?: string;
             version?: number;
+            registration?: components["schemas"]["RegistrationFieldsRequest"];
         };
         PatchedPreferenceCommandRequest: {
             aftercare_email?: boolean;
@@ -5447,6 +5550,7 @@ export interface components {
             location?: string;
             representative?: string;
             kind: components["schemas"]["BusinessProfileKindEnum"];
+            registration?: components["schemas"]["RegistrationFieldsRequest"];
         };
         ProfileData: {
             display_name: string;
@@ -5455,6 +5559,9 @@ export interface components {
             contact_phone?: string;
             location?: string;
             representative?: string;
+            registration?: {
+                [key: string]: string;
+            };
             /** Format: uuid */
             id: string;
             kind: string;
@@ -5691,6 +5798,17 @@ export interface components {
             report: string;
             reason: string;
         };
+        RegistrationFieldsRequest: {
+            first_name?: string;
+            last_name?: string;
+            gender?: components["schemas"]["GenderEnum"] | components["schemas"]["BlankEnum"];
+            /** Format: date */
+            birth_date?: string | null;
+            preferred_language?: components["schemas"]["LocaleEnum"] | components["schemas"]["BlankEnum"];
+            about?: string;
+            public_latitude?: string;
+            public_longitude?: string;
+        };
         RegistrationRequest: {
             /** Format: email */
             email: string;
@@ -5781,6 +5899,18 @@ export interface components {
             reason: string;
             proposal: components["schemas"]["ProposalRequest"];
         };
+        ReviewCriteria: {
+            product_quality: number;
+            on_time_delivery: number;
+            seller_communication: number;
+            price_fairness: number;
+        };
+        ReviewCriteriaRequest: {
+            product_quality: number;
+            on_time_delivery: number;
+            seller_communication: number;
+            price_fairness: number;
+        };
         ReviewEventData: {
             /** Format: uuid */
             id: string;
@@ -5813,7 +5943,8 @@ export interface components {
             /** Format: uuid */
             command_id: string;
             version: number;
-            rating: number;
+            rating?: number;
+            criteria?: components["schemas"]["ReviewCriteriaRequest"];
             text: string;
             language: components["schemas"]["LocaleEnum"];
         };
@@ -5943,6 +6074,10 @@ export interface components {
             /** Format: date */
             expires_on?: string | null;
         };
+        ShopPin: {
+            latitude: string;
+            longitude: string;
+        };
         ShownPriceRequest: {
             /** Format: uuid */
             line: string;
@@ -6027,6 +6162,12 @@ export interface components {
             /** Format: uuid */
             revision: string;
             action: components["schemas"]["StoreActionActionEnum"];
+        };
+        StoreFollowState: {
+            following: boolean;
+        };
+        StoreFollowStateRequest: {
+            following: boolean;
         };
         StorePrivate: {
             /** Format: uuid */
@@ -7317,6 +7458,36 @@ export interface operations {
             };
         };
     };
+    catalogue_video_upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                context: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    version: number;
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueVideoUpload"];
+                };
+            };
+        };
+    };
     catalogue_taxonomy: {
         parameters: {
             query?: never;
@@ -7334,6 +7505,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CatalogueTaxonomy"];
+                };
+            };
+        };
+    };
+    catalogue_private_video: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                context: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "video/mp4": string;
                 };
             };
         };
@@ -7377,6 +7570,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CataloguePublic"];
+                };
+            };
+        };
+    };
+    catalogue_public_video: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "video/mp4": string;
                 };
             };
         };
@@ -8272,6 +8486,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Operation"];
+                };
+            };
+        };
+    };
+    buyer_store_follow_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreFollowState"];
+                };
+            };
+        };
+    };
+    buyer_store_follow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StoreFollowStateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["StoreFollowStateRequest"];
+                "multipart/form-data": components["schemas"]["StoreFollowStateRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreFollowState"];
                 };
             };
         };

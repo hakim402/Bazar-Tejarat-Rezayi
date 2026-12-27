@@ -30,7 +30,7 @@ from types import SimpleNamespace
 from apps.catalogue.models import Product, ProductImage, Variant
 from apps.catalogue import services as catalogue
 from apps.catalogue.media import upload
-from tests.test_catalogue import CatalogueFixture, image_file
+from tests.test_catalogue import CatalogueFixture, approve_profile, image_file
 from tests.test_inventory import StockFixture, command
 from tests.test_staff_admin import admin_signin, admin_post
 
@@ -128,7 +128,7 @@ class MarketplaceTests(CatalogueFixture, TestCase):
         media, _ = services.upload(self.seller, self.profile.pk, 0, image_file())
         other = self.actor("seller", "other-store")
         profile = BusinessProfile.objects.create(account=other.account, kind="individual", display_name="Other")
-        ReviewCase.objects.create(profile=profile, snapshot={"display_name": "Other"}, status="approved")
+        approve_profile(profile, {"display_name": "Other"})
         payload = copy.deepcopy(self.payload)
         payload["logo"] = str(media.pk)
         payload["editions"]["fa-AF"]["logo_alt"] = "Copied logo"
@@ -196,10 +196,10 @@ class MarketplaceTests(CatalogueFixture, TestCase):
             queries.PublicGate("en").products_page(validation.query(QueryDict()))
         company = BusinessProfile.objects.create(account=self.seller.account, kind="company", display_name="Synthetic second store")
         Membership.objects.create(company=company, account=self.seller.account, is_owner=True, bundles=["catalogue"])
-        ReviewCase.objects.create(profile=company, snapshot={"display_name": "Reviewed second store"}, status="approved")
+        approve_profile(company, {"display_name": "Reviewed second store"})
         empty_actor = self.actor("seller", "empty-growth")
         empty = BusinessProfile.objects.create(account=empty_actor.account, kind="individual", display_name="Synthetic empty")
-        ReviewCase.objects.create(profile=empty, snapshot={"display_name": "Reviewed empty store"}, status="approved")
+        approve_profile(empty, {"display_name": "Reviewed empty store"})
         for index in range(44):
             result = catalogue.create(self.seller, {"command_id": uuid4(), "seller": company.pk if index % 2 else self.profile.pk, "currency": "USD" if index % 2 else "AFN", "pricing_mode": "fixed"})
             self.product = Product.objects.get(pk=result["id"])
@@ -235,7 +235,7 @@ class MarketplaceTests(CatalogueFixture, TestCase):
         self.public_evidence(self.profile, "SYNTHETIC-OWN-EVIDENCE")
         other = self.actor("seller", "unrelated-storage")
         profile = BusinessProfile.objects.create(account=other.account, kind="individual", display_name="Unrelated seller")
-        ReviewCase.objects.create(profile=profile, snapshot={}, status="approved")
+        approve_profile(profile, {})
         self.public_evidence(profile, "SYNTHETIC-UNRELATED-EVIDENCE")
         client = APIClient()
         for error in (OSError, SuspiciousFileOperation, InvalidStorageError):
@@ -267,7 +267,7 @@ class MarketplaceTests(CatalogueFixture, TestCase):
                 for index in range(size):
                     actor = self.actor("seller", f"unrelated-growth-{index}")
                     profile = BusinessProfile.objects.create(account=actor.account, kind="individual", display_name="Unrelated seller")
-                    ReviewCase.objects.create(profile=profile, snapshot={}, status="approved")
+                    approve_profile(profile, {})
                     for number in range(3):
                         self.public_evidence(profile, f"SYNTHETIC-UNRELATED-{index}-{number}")
             for read in reads:
@@ -313,7 +313,7 @@ class MarketplaceTests(CatalogueFixture, TestCase):
         self.profile.revision += 1
         self.profile.save()
         self.assertFalse(queries.PublicGate("en").profiles.filter(pk=self.profile.pk).exists())
-        ReviewCase.objects.create(profile=self.profile, revision=self.profile.revision, snapshot={"display_name": "New approved identity"}, status="approved")
+        approve_profile(self.profile, {"display_name": "New approved identity"})
         current = queries.PublicGate("en").store(self.profile.pk)
         self.assertEqual(current["name"], "New approved identity")
         self.assertEqual(current["description"], "")

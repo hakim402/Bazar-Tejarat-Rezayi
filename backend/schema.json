@@ -1889,6 +1889,74 @@
                 }
             }
         },
+        "/api/v1/catalogue/{context}/products/{id}/videos/": {
+            "post": {
+                "operationId": "catalogue_video_upload",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "context",
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^seller$"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "catalogue"
+                ],
+                "requestBody": {
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "version",
+                                    "file"
+                                ],
+                                "properties": {
+                                    "version": {
+                                        "type": "integer"
+                                    },
+                                    "file": {
+                                        "type": "string",
+                                        "format": "binary"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CatalogueVideoUpload"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/v1/catalogue/{context}/taxonomy/": {
             "get": {
                 "operationId": "catalogue_taxonomy",
@@ -1918,6 +1986,53 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/CatalogueTaxonomy"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/catalogue/{context}/videos/{id}/": {
+            "get": {
+                "operationId": "catalogue_private_video",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "context",
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^seller$"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "catalogue"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "video/mp4": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
                                 }
                             }
                         },
@@ -1995,6 +2110,41 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/CataloguePublic"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/catalogue/videos/{id}/": {
+            "get": {
+                "operationId": "catalogue_public_video",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "catalogue"
+                ],
+                "security": [
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "video/mp4": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
                                 }
                             }
                         },
@@ -3987,6 +4137,98 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/Operation"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/marketplace/buyer/stores/{id}/follow/": {
+            "get": {
+                "operationId": "buyer_store_follow_status",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "marketplace"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StoreFollowState"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "post": {
+                "operationId": "buyer_store_follow",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "marketplace"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/StoreFollowStateRequest"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/StoreFollowStateRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/StoreFollowStateRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StoreFollowState"
                                 }
                             }
                         },
@@ -11961,6 +12203,9 @@
                     "action": {
                         "$ref": "#/components/schemas/ApplicationActionActionEnum"
                     },
+                    "profile": {
+                        "$ref": "#/components/schemas/BusinessProfileUpdateRequest"
+                    },
                     "alternative_requests": {
                         "type": "object",
                         "additionalProperties": {
@@ -12237,6 +12482,47 @@
                 ],
                 "type": "string",
                 "description": "* `individual` - individual\n* `company` - company\n* `business` - business"
+            },
+            "BusinessProfileUpdateRequest": {
+                "type": "object",
+                "properties": {
+                    "display_name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 150
+                    },
+                    "legal_name": {
+                        "type": "string",
+                        "maxLength": 200
+                    },
+                    "business_type": {
+                        "type": "string",
+                        "maxLength": 150
+                    },
+                    "contact_phone": {
+                        "type": "string",
+                        "maxLength": 40
+                    },
+                    "location": {
+                        "type": "string",
+                        "maxLength": 500
+                    },
+                    "representative": {
+                        "type": "string",
+                        "maxLength": 200
+                    },
+                    "version": {
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "registration": {
+                        "$ref": "#/components/schemas/RegistrationFieldsRequest"
+                    }
+                },
+                "required": [
+                    "display_name",
+                    "version"
+                ]
             },
             "BuyerQueues": {
                 "type": "object",
@@ -12756,6 +13042,9 @@
                             "type": "string"
                         }
                     },
+                    "checklist_version": {
+                        "type": "integer"
+                    },
                     "alternative_requests": {
                         "type": "object",
                         "additionalProperties": {
@@ -12786,6 +13075,7 @@
                     "alternative_requests",
                     "assigned_to",
                     "categories",
+                    "checklist_version",
                     "display_name",
                     "evidence",
                     "history",
@@ -12872,6 +13162,11 @@
                         "items": {
                             "$ref": "#/components/schemas/CatalogueImageRefRequest"
                         }
+                    },
+                    "video": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
                     }
                 },
                 "required": [
@@ -12946,6 +13241,12 @@
                         "type": "array",
                         "items": {}
                     },
+                    "videos": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/CatalogueVideo"
+                        }
+                    },
                     "prices": {
                         "type": "array",
                         "items": {}
@@ -12982,7 +13283,8 @@
                     "seller",
                     "seller_name",
                     "translations",
-                    "version"
+                    "version",
+                    "videos"
                 ]
             },
             "CatalogueImage": {
@@ -13022,7 +13324,6 @@
                     },
                     "alt": {
                         "type": "string",
-                        "minLength": 1,
                         "maxLength": 200
                     },
                     "variant": {
@@ -13032,7 +13333,6 @@
                     }
                 },
                 "required": [
-                    "alt",
                     "id"
                 ]
             },
@@ -13293,6 +13593,50 @@
                     "minimum",
                     "sku",
                     "unit"
+                ]
+            },
+            "CatalogueVideo": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "duration_ms": {
+                        "type": "integer"
+                    },
+                    "url": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "duration_ms",
+                    "id",
+                    "url"
+                ]
+            },
+            "CatalogueVideoUpload": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "duration_ms": {
+                        "type": "integer"
+                    },
+                    "url": {
+                        "type": "string"
+                    },
+                    "version": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "duration_ms",
+                    "id",
+                    "url",
+                    "version"
                 ]
             },
             "ChannelEnum": {
@@ -15296,10 +15640,13 @@
                     "identity",
                     "business",
                     "representative_identity",
-                    "representative_authority"
+                    "representative_authority",
+                    "seller_photo",
+                    "workplace_photo",
+                    "business_license"
                 ],
                 "type": "string",
-                "description": "* `identity` - identity\n* `business` - business\n* `representative_identity` - representative_identity\n* `representative_authority` - representative_authority"
+                "description": "* `identity` - identity\n* `business` - business\n* `representative_identity` - representative_identity\n* `representative_authority` - representative_authority\n* `seller_photo` - seller_photo\n* `workplace_photo` - workplace_photo\n* `business_license` - business_license"
             },
             "EvidenceUploadRequest": {
                 "type": "object",
@@ -16932,6 +17279,9 @@
                             "$ref": "#/components/schemas/MarketplaceAsset"
                         }
                     },
+                    "video": {
+                        "$ref": "#/components/schemas/CatalogueVideo"
+                    },
                     "store": {
                         "$ref": "#/components/schemas/MarketplaceStore"
                     }
@@ -16988,9 +17338,18 @@
                         "$ref": "#/components/schemas/ReviewerEnum"
                     },
                     "rating": {
-                        "type": "integer",
+                        "type": "number",
+                        "format": "double",
                         "maximum": 5,
                         "minimum": 1
+                    },
+                    "criteria": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ReviewCriteria"
+                            }
+                        ],
+                        "nullable": true
                     },
                     "text": {
                         "type": "string"
@@ -17005,6 +17364,7 @@
                 },
                 "required": [
                     "created_at",
+                    "criteria",
                     "language",
                     "rating",
                     "reviewer",
@@ -17142,6 +17502,17 @@
                         "items": {
                             "$ref": "#/components/schemas/MarketplaceContact"
                         }
+                    },
+                    "approved_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "shop_pin": {
+                        "$ref": "#/components/schemas/ShopPin"
+                    },
+                    "trade_history": {
+                        "type": "string"
                     },
                     "review_summary": {
                         "$ref": "#/components/schemas/MarketplaceReviewSummary"
@@ -18430,6 +18801,9 @@
                     "version": {
                         "type": "integer",
                         "minimum": 1
+                    },
+                    "registration": {
+                        "$ref": "#/components/schemas/RegistrationFieldsRequest"
                     }
                 }
             },
@@ -18855,6 +19229,9 @@
                     },
                     "kind": {
                         "$ref": "#/components/schemas/BusinessProfileKindEnum"
+                    },
+                    "registration": {
+                        "$ref": "#/components/schemas/RegistrationFieldsRequest"
                     }
                 },
                 "required": [
@@ -18888,6 +19265,12 @@
                     "representative": {
                         "type": "string",
                         "maxLength": 200
+                    },
+                    "registration": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
                     },
                     "id": {
                         "type": "string",
@@ -19810,6 +20193,56 @@
                     "version"
                 ]
             },
+            "RegistrationFieldsRequest": {
+                "type": "object",
+                "properties": {
+                    "first_name": {
+                        "type": "string",
+                        "maxLength": 75
+                    },
+                    "last_name": {
+                        "type": "string",
+                        "maxLength": 75
+                    },
+                    "gender": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/GenderEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
+                    "birth_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "preferred_language": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/LocaleEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
+                    "about": {
+                        "type": "string",
+                        "maxLength": 2000
+                    },
+                    "public_latitude": {
+                        "type": "string",
+                        "maxLength": 20
+                    },
+                    "public_longitude": {
+                        "type": "string",
+                        "maxLength": 20
+                    }
+                }
+            },
             "RegistrationRequest": {
                 "type": "object",
                 "properties": {
@@ -20128,6 +20561,68 @@
                     "version"
                 ]
             },
+            "ReviewCriteria": {
+                "type": "object",
+                "properties": {
+                    "product_quality": {
+                        "type": "integer",
+                        "maximum": 5,
+                        "minimum": 1
+                    },
+                    "on_time_delivery": {
+                        "type": "integer",
+                        "maximum": 5,
+                        "minimum": 1
+                    },
+                    "seller_communication": {
+                        "type": "integer",
+                        "maximum": 5,
+                        "minimum": 1
+                    },
+                    "price_fairness": {
+                        "type": "integer",
+                        "maximum": 5,
+                        "minimum": 1
+                    }
+                },
+                "required": [
+                    "on_time_delivery",
+                    "price_fairness",
+                    "product_quality",
+                    "seller_communication"
+                ]
+            },
+            "ReviewCriteriaRequest": {
+                "type": "object",
+                "properties": {
+                    "product_quality": {
+                        "type": "integer",
+                        "maximum": 5,
+                        "minimum": 1
+                    },
+                    "on_time_delivery": {
+                        "type": "integer",
+                        "maximum": 5,
+                        "minimum": 1
+                    },
+                    "seller_communication": {
+                        "type": "integer",
+                        "maximum": 5,
+                        "minimum": 1
+                    },
+                    "price_fairness": {
+                        "type": "integer",
+                        "maximum": 5,
+                        "minimum": 1
+                    }
+                },
+                "required": [
+                    "on_time_delivery",
+                    "price_fairness",
+                    "product_quality",
+                    "seller_communication"
+                ]
+            },
             "ReviewEventData": {
                 "type": "object",
                 "properties": {
@@ -20240,6 +20735,9 @@
                         "maximum": 5,
                         "minimum": 1
                     },
+                    "criteria": {
+                        "$ref": "#/components/schemas/ReviewCriteriaRequest"
+                    },
                     "text": {
                         "type": "string",
                         "minLength": 1,
@@ -20252,7 +20750,6 @@
                 "required": [
                     "command_id",
                     "language",
-                    "rating",
                     "text",
                     "version"
                 ]
@@ -20691,6 +21188,21 @@
                     "version"
                 ]
             },
+            "ShopPin": {
+                "type": "object",
+                "properties": {
+                    "latitude": {
+                        "type": "string"
+                    },
+                    "longitude": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "latitude",
+                    "longitude"
+                ]
+            },
             "ShownPriceRequest": {
                 "type": "object",
                 "properties": {
@@ -20920,6 +21432,28 @@
                     "action",
                     "revision",
                     "version"
+                ]
+            },
+            "StoreFollowState": {
+                "type": "object",
+                "properties": {
+                    "following": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "following"
+                ]
+            },
+            "StoreFollowStateRequest": {
+                "type": "object",
+                "properties": {
+                    "following": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "following"
                 ]
             },
             "StorePrivate": {

@@ -2,6 +2,7 @@ from django.db.models import OuterRef, Subquery
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
+from rest_framework.exceptions import NotFound
 from rest_framework.parsers import MultiPartParser, FormParser
 from rest_framework.response import Response
 from apps.foundation.views import PublicView
@@ -12,9 +13,10 @@ from apps.organizations.eligibility import require_seller_approval
 from apps.foundation.storage import FileLocation
 from apps.foundation.observability import log_failure
 from . import access, contracts as c, queries, services, taxonomy
-from .models import ProductImage, SourceRevision
+from .models import ProductImage, ProductVideo, SourceRevision
 from .media import upload, StorageUnavailable
 from .validation import fail
+from .video import VideoProcessingUnavailable, upload_video, video_response
 
 
 class CatalogueView(OrganizationView):
@@ -183,6 +185,57 @@ class PublicProduct(PublicView):
     @extend_schema(operation_id="catalogue_published", responses=c.CataloguePublic)
     def get(self, request, locale, pk):
         return Response(queries.public(pk, locale))
+
+
+class Videos(CatalogueView):
+    parser_classes = [MultiPartParser, FormParser]
+
+    def handle_exception(self, exc):
+        response = super().handle_exception(exc)
+        if isinstance(exc, VideoProcessingUnavailable):
+            response.data["error"]["code"] = exc.default_code
+        return response
+
+    @extend_schema(
+        operation_id="catalogue_video_upload",
+        responses={201: c.CatalogueVideoUpload},
+        request={"multipart/form-data": {
+            "type": "object", "required": ["version", "file"],
+            "properties": {"version": {"type": "integer"}, "file": {"type": "string", "format": "binary"}},
+        }},
+    )
+    def post(self, request, context, pk):
+        actor = self.actor(context)
+        rate_limit(request, "catalogue_video_upload", identity=str(actor.account.pk), limit=12)
+        try:
+            version = int(request.data.get("version", ""))
+        except (ValueError, TypeError):
+            fail("version", "invalid")
+        uploads = request.FILES.getlist("file")
+        if len(request.FILES) != 1 or len(uploads) != 1:
+            fail("body.video", "video_count")
+        return Response(upload_video(actor, pk, version, uploads[0]), status=201)
+
+
+class VideoBytes(CatalogueView):
+    @extend_schema(operation_id="catalogue_private_video", responses={(200, "video/mp4"): bytes})
+    def get(self, request, context, pk):
+        actor = self.actor(context)
+        video = get_object_or_404(ProductVideo.objects.filter(product__in=access.visible(actor)), pk=pk)
+        access.resource(actor, video.product_id)
+        return video_response(request, video)
+
+
+class PublicVideo(PublicView):
+    @extend_schema(operation_id="catalogue_public_video", responses={(200, "video/mp4"): bytes})
+    def get(self, request, pk):
+        video = get_object_or_404(
+            ProductVideo.objects.select_related("product__published", "product__seller__account__user"), pk=pk
+        )
+        product = video.product
+        if not access.public_eligible(product) or product.published.body.get("video") != str(pk):
+            raise NotFound()
+        return video_response(request, video)
 
 
 class Taxonomy(CatalogueView):

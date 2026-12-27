@@ -2,7 +2,7 @@
 import { SessionEntry } from "./session-entry";
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Plus, Pencil, Trash2 } from "lucide-react";
+import { Plus, Pencil, Trash2, Truck } from "lucide-react";
 import toast from "react-hot-toast";
 import { direction, type Locale } from "../../../lib/i18n/locales";
 import { useCommunicationSession } from "../../messaging/hooks";
@@ -29,6 +29,14 @@ import { Label } from "../../../components/shadcn/label";
 import { DashboardCard } from "../../../components/ui/dashboard-card";
 import { EmptyState } from "../../../components/ui/empty-state";
 import { Icon } from "../../../components/ui/icon";
+import {
+	orgRequest,
+	profilePath,
+	type Profile as BusinessProfile,
+} from "../../organizations/api/organizations";
+import { SellerSetupState } from "../../organizations/components/seller-setup-state";
+import { sellerSetupCopy } from "../../organizations/seller-setup-copy";
+import { storefrontSetupCopy } from "../../marketplace/storefront-setup-copy";
 type Destination = Terms["destinations"][number];
 type DestinationField = "country" | "all_cities" | "cities";
 type DestinationDraft = {
@@ -91,6 +99,7 @@ function Settings({ locale, seller }: { locale: Locale; seller: string }) {
 		common = sellerSettingsCopy[locale],
 		router = useRouter(),
 		[profiles, setProfiles] = useState<Profile[]>([]),
+		[verificationHref, setVerificationHref] = useState<string | null>(null),
 		[terms, setTerms] = useState<Terms | null>(null),
 		[baseline, setBaseline] = useState(""),
 		[reason, setReason] = useState(""),
@@ -122,15 +131,41 @@ function Settings({ locale, seller }: { locale: Locale; seller: string }) {
 		// A failed explicit reload must not erase the last owned draft/reason.
 		// This component is still remounted for identity/account/business/locale changes.
 		void (async () => {
-			const p = await commerce<{ results: Profile[] }>(
-				"orders/seller/profiles/",
-				undefined,
-				"GET",
-				c.signal,
-			);
+			const [p, businesses] = await Promise.all([
+				commerce<{ results: Profile[] }>(
+					"orders/seller/profiles/",
+					undefined,
+					"GET",
+					c.signal,
+				),
+				orgRequest<{ profiles: BusinessProfile[] }>(
+					profilePath("seller"),
+					undefined,
+					"GET",
+					{ signal: c.signal },
+				),
+			]);
 			if (live.current !== mine) return;
-			const rows = p.results.filter((x) => x.terms);
+			const approved = businesses.profiles.filter(
+				({ entitlement }) => entitlement,
+			);
+			const eligible = new Set(approved.map(({ id }) => id));
+			const rows = p.results.filter(
+				({ terms, id }) => terms && eligible.has(id),
+			);
+			const application =
+				businesses.profiles.find(
+					({ id, can_manage }) => can_manage && id === seller,
+				) ?? businesses.profiles.find(({ can_manage }) => can_manage);
+			setVerificationHref(
+				approved.length === 0
+					? application
+						? sellerHref(locale, `organizations/${application.id}`)
+						: sellerHref(locale, "organizations")
+					: null,
+			);
 			setProfiles(rows);
+			if (!rows.length && !approved.length) return;
 			if (!seller) {
 				if (rows[0])
 					router.replace(sellerHref(locale, "settings/checkout", rows[0].id));
@@ -448,6 +483,19 @@ function Settings({ locale, seller }: { locale: Locale; seller: string }) {
 				{copy.fieldError}
 			</p>
 		) : null;
+	if (!loading && !error && verificationHref) {
+		const setup = storefrontSetupCopy[locale];
+		return (
+			<SellerSetupState
+				page={common.checkout}
+				title={setup.verifyTitle}
+				description={sellerSetupCopy[locale].checkoutHelp}
+				action={setup.verification}
+				href={verificationHref}
+				icon={<Truck className="size-9 text-action" aria-hidden="true" />}
+			/>
+		);
+	}
 	return (
 		<SettingsPage
 			locale={locale}

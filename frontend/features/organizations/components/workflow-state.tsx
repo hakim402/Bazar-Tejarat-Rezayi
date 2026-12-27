@@ -106,6 +106,7 @@ export function useWorkflow<T>(path: string, locale: Locale) {
 export type SellerWorkflowOptions = {
 	lock?: { current: boolean };
 	refreshAuthority?: () => Promise<boolean>;
+	editAfterValidationError?: boolean;
 };
 export function useSellerWorkflow<T>(
 	path: string,
@@ -219,7 +220,7 @@ export function useSellerWorkflow<T>(
 			window.removeEventListener(ACCOUNT_SESSION_CHANGED, revoke);
 		};
 	}, [refresh]);
-	async function mutate(target: string, values: unknown, method = "POST") {
+	async function mutate<Result = unknown>(target: string, values: unknown, method = "POST") {
 		const life = owner.current;
 		const lock = configuration.current.lock;
 		if (
@@ -238,7 +239,7 @@ export function useSellerWorkflow<T>(
 		setFields([]);
 		setNotice("");
 		try {
-			await orgRequest(target, values, method);
+			const result = await orgRequest<Result>(target, values, method);
 			if (owner.current !== life || !life.active) return null;
 			// Acknowledged commands are never treated as failed commands or replayed.
 			needsReload.current = true;
@@ -248,12 +249,20 @@ export function useSellerWorkflow<T>(
 			if (owner.current !== life || !life.active) return null;
 			return {
 				acknowledged: true as const,
+				result,
 				data: fresh ? latest.current : null,
 			};
 		} catch (cause) {
 			if (owner.current === life && life.active) {
-				needsReload.current = true;
-				setBlocked(true);
+				const validationRejected =
+					configuration.current.editAfterValidationError &&
+					cause instanceof AccountError &&
+					cause.status === 400 &&
+					cause.code === "validation_error";
+				if (!validationRejected) {
+					needsReload.current = true;
+					setBlocked(true);
+				}
 				failure(cause);
 			}
 			return null;
@@ -279,6 +288,7 @@ export function useSellerWorkflow<T>(
 export function WorkflowState({
 	state,
 	locale,
+	showRetry = true,
 }: {
 	state: {
 		loading: boolean;
@@ -287,6 +297,7 @@ export function WorkflowState({
 		refresh: () => void;
 	};
 	locale: Locale;
+	showRetry?: boolean;
 }) {
 	const t = organizationCopy[locale];
 	const alertRef = useRef<HTMLParagraphElement>(null);
@@ -301,9 +312,11 @@ export function WorkflowState({
 					<Alert role="alert" tabIndex={-1} ref={alertRef}>
 						{state.error}
 					</Alert>
-					<Button variant="secondary" onClick={state.refresh}>
-						{t.retry}
-					</Button>
+					{showRetry && (
+						<Button variant="secondary" onClick={state.refresh}>
+							{t.retry}
+						</Button>
+					)}
 				</>
 			)}
 			{state.notice && (

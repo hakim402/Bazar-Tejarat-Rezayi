@@ -10,7 +10,7 @@ from apps.accounts.models import Account
 from apps.accounts.admin.access import permission_codes
 from apps.foundation.storage import FileLocation
 from apps.organizations.access import Conflict, assert_version, company_lock, event, independent, manage_profile, reviewer_conflicts
-from apps.organizations.profiles import MATERIAL, current_case, next_revision, snapshot
+from apps.organizations.profiles import MATERIAL, current_case, next_revision, snapshot, update_profile
 from .files import MAX_FILES, validate_file
 from .models import Evidence, ReviewCase
 
@@ -20,7 +20,12 @@ def cases_requiring_another_reviewer(user):
              profile__in=reviewer_conflicts(user))
 
 
-def categories(profile):
+def categories(profile, case=None):
+    if case and case.checklist_version >= 2:
+        if profile.kind == "individual":
+            return ["seller_photo", "identity"]
+        if profile.kind == "company":
+            return ["workplace_photo", "representative_identity", "business_license"]
     return (
         ["identity"]
         if profile.kind == "individual"
@@ -46,7 +51,7 @@ def upload_evidence(actor, profile_id, upload, category, version, replace_id=Non
     profile = company_lock(profile_id)
     case = applicant_case(actor, profile)
     assert_version(case, version)
-    if category not in categories(profile):
+    if category not in categories(profile, case):
         raise ValidationError({"category": ["Choose an applicable evidence category."]})
     if case.status != "draft":
         raise Conflict("Start a new revision before replacing submitted evidence.")
@@ -58,6 +63,8 @@ def upload_evidence(actor, profile_id, upload, category, version, replace_id=Non
     if case.evidence.count() >= MAX_FILES and not replaced:
         raise ValidationError({"file": ["At most ten files per revision."]})
     content, kind, digest, key = validate_file(upload)
+    if category in {"workplace_photo", "seller_photo"} and not kind.startswith("image/"):
+        raise ValidationError({"file": ["Upload a photograph."]})
     alias = settings.NEW_PRIVATE_STORAGE_ALIAS
     storage = storages[alias]
     saved = None
@@ -99,11 +106,20 @@ def application_action(actor, profile_id, data):
         return case
     if case.status != "draft":
         raise Conflict()
+    if "profile" in data:
+        if actor.context != "seller":
+            raise PermissionDenied()
+        profile = update_profile(actor, profile_id, data["profile"])
+        case = current_case(profile)
     requests = data.get("alternative_requests", {})
-    if not set(requests).issubset(categories(profile)):
+    if not set(requests).issubset(categories(profile, case)):
         raise ValidationError({"alternative_requests": ["Unknown category."]})
     case.alternative_requests = requests
     if data["action"] == "submit":
+        if case.checklist_version >= 2 and any(
+            not profile.registration.get(key) for key in ("first_name", "last_name")
+        ):
+            raise ValidationError({"registration": ["Enter the applicant’s first and last name."]})
         if any(
             not getattr(profile, field).strip()
             for field in MATERIAL
@@ -111,7 +127,7 @@ def application_action(actor, profile_id, data):
         ):
             raise ValidationError({"profile": ["Complete the legal, activity, private contact and location details."]})
         present = set(case.evidence.values_list("category", flat=True))
-        missing = [key for key in categories(profile) if key not in present and not requests.get(key, "").strip()]
+        missing = [key for key in categories(profile, case) if key not in present and not requests.get(key, "").strip()]
         if missing:
             raise ValidationError({"evidence": missing})
         # Check persisted storage before submitting; never approve missing recorded evidence.
@@ -163,11 +179,11 @@ def review_action(actor, pk, data):
     else:
         reviewer(case, actor, "decide_review")
         alternatives = data.get("accepted_alternatives", {})
-        if not set(alternatives).issubset(categories(profile)):
+        if not set(alternatives).issubset(categories(profile, case)):
             raise ValidationError({"accepted_alternatives": ["Unknown category."]})
         if action == "approved":
             present = set(case.evidence.values_list("category", flat=True))
-            if any(key not in present and not alternatives.get(key, "").strip() for key in categories(profile)):
+            if any(key not in present and not alternatives.get(key, "").strip() for key in categories(profile, case)):
                 raise ValidationError(
                     {"evidence": ["Each category requires evidence or a reasoned accepted alternative."]}
                 )

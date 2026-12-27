@@ -55,6 +55,13 @@ def image_file():
     return SimpleUploadedFile("synthetic.png", buffer.getvalue(), content_type="image/png")
 
 
+def approve_profile(profile, snapshot):
+    profile.effective_case = ReviewCase.objects.create(
+        profile=profile, revision=profile.revision, snapshot=snapshot, status="approved",
+    )
+    profile.save(update_fields=["effective_case"])
+
+
 class CatalogueFixture:
     def setUp(self):
         call_command("setup_catalogue", verbosity=0)
@@ -72,7 +79,7 @@ class CatalogueFixture:
             display_name="Synthetic seller",
             contact_phone="PRIVATE-CONTACT",
         )
-        ReviewCase.objects.create(profile=self.profile, snapshot={}, status="approved")
+        approve_profile(self.profile, {})
         result = services.create(self.seller, {"command_id": uuid.uuid4(), "seller": self.profile.pk, "currency": "AFN", "pricing_mode": "fixed"})
         self.product = Product.objects.get(pk=result["id"])
         uploaded = upload(self.seller, self.product.pk, self.product.version, image_file())
@@ -482,6 +489,22 @@ class CatalogueTests(CatalogueFixture, TestCase):
                 upload(self.seller, self.product.pk, self.product.version, SimpleUploadedFile("x.jpg", data))
         with self.assertRaises(Exception):
             storages["catalogue_local"].url(self.image.key)
+
+    def test_product_photo_is_resized_and_description_can_be_omitted(self):
+        buffer = io.BytesIO()
+        Image.new("RGB", (2400, 1200), "blue").save(buffer, format="JPEG")
+        uploaded = upload(
+            self.seller,
+            self.product.pk,
+            self.product.version,
+            SimpleUploadedFile("large.jpg", buffer.getvalue(), content_type="image/jpeg"),
+        )
+        self.assertEqual((uploaded["width"], uploaded["height"]), (1600, 800))
+        body = {**self.body, "images": [{"id": str(uploaded["id"])}]}
+        revision = self.save(body)
+        self.assertEqual(revision.body["images"][0]["alt"], "")
+        self.publish(revision)
+        self.assertEqual(public(self.product.pk, "fa-AF")["images"][0]["alt"], body["title"])
 
     def test_storage_failure_has_no_local_fallback_or_database_record(self):
         self.product.refresh_from_db()

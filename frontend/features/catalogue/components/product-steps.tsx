@@ -66,7 +66,7 @@ export function ProductSteps({
 /** Server field errors and summary links reveal the same owning form step. */
 export function productStepForIssue(path: string): number | undefined {
 	if (path.startsWith("body.variants") || path.startsWith("prices")) return 2;
-	if (path.startsWith("body.images") || path === "file") return 3;
+	if (path.startsWith("body.images") || path === "body.video" || path === "file") return 3;
 	if (path.startsWith("body.")) return 1;
 	return undefined;
 }

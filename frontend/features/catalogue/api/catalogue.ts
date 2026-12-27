@@ -4,6 +4,7 @@ export function catalogueRequest<T>(
 	path: string,
 	data?: unknown,
 	method = "POST",
+	options?: { timeoutMs?: number },
 ) {
-	return privateRequest<T>(`catalogue/${context}/${path}`, data, method);
+	return privateRequest<T>(`catalogue/${context}/${path}`, data, method, options);
 }

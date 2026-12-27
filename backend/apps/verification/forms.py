@@ -14,7 +14,7 @@ class ReviewWorkflowForm(WorkflowForm):
 
     def __init__(self, *args, case, **kwargs):
         super().__init__(*args, **kwargs)
-        self.categories = categories(case.profile)
+        self.categories = categories(case.profile, case)
         self.present = set(case.evidence.values_list("category", flat=True))
         self.requested_alternatives = [
             {"label": self.copy[key], "reason": case.alternative_requests.get(key, "") or self.copy["none"]}

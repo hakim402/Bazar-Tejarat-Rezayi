@@ -9,6 +9,7 @@ from django.shortcuts import get_object_or_404
 from django.utils.functional import cached_property
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, PermissionDenied
+from apps.catalogue.queries import video_data
 from apps.catalogue.models import Category, LOCALES, Product, ProductImage, Translation, Variant
 from apps.inventory.models import Position, Bucket
 from apps.inventory.services import today
@@ -192,7 +193,15 @@ class PublicGate:
             result.append({"id": str(item.pk), "revision": str(item.published_id), "currency": item.currency, "pricing_mode": item.pricing_mode,
                 "requested_locale": self.locale, "resolved_locale": item.public_resolved, "source_fallback": item.public_resolved != self.locale,
                 "body": {key: body[key] for key in ("title", "description", "brand", "category", "category_labels", "attributes", "attribute_labels")},
-                "variants": variants, "images": [{"id": row["id"], "alt": row["alt"], "variant": row.get("variant"), "width": images[row["id"]].width, "height": images[row["id"]].height, "url": f"/api/v1/catalogue/images/{row['id']}/"} for row in body["images"] if row["id"] in images],
+                "variants": variants,
+                "images": [
+                    {
+                        "id": row["id"], "alt": row.get("alt") or body["title"],
+                        "variant": row.get("variant"), "width": images[row["id"]].width,
+                        "height": images[row["id"]].height, "url": f"/api/v1/catalogue/images/{row['id']}/",
+                    }
+                    for row in body["images"] if row["id"] in images
+                ],
                 "store": profiles[str(item.seller_id)]})
         return result
 
@@ -208,7 +217,13 @@ class PublicGate:
     def product(self, pk):
         candidates = Product.objects.filter(pk=pk, published__isnull=False).values("seller_id")
         gate = PublicGate(self.locale, profile_ids=candidates)
-        return gate.product_rows([get_object_or_404(gate.products.select_related("published"), pk=pk)])[0]
+        item = get_object_or_404(gate.products.select_related("published"), pk=pk)
+        result = gate.product_rows([item])[0]
+        if video_id := item.published.body.get("video"):
+            video = item.videos.filter(pk=video_id).first()
+            if video:
+                result["video"] = video_data(video)
+        return result
 
     def category(self, code):
         item = get_object_or_404(Category.objects.filter(Q(active=True) | Q(pk__in=self.products.values("published__category_id"))), pk=code)
@@ -217,7 +232,24 @@ class PublicGate:
 
     def store(self, pk):
         gate = PublicGate(self.locale, profile_ids=[pk])
-        return gate.store_rows([get_object_or_404(gate.profiles, pk=pk)], include_contacts=True, include_ratings=True)[0]
+        profile = get_object_or_404(gate.profiles.select_related("effective_case"), pk=pk)
+        result = gate.store_rows([profile], include_contacts=True, include_ratings=True)[0]
+        approval = profile.effective_case
+        if approval and approval.pk == profile.approved_case:
+            result["approved_at"] = approval.decided_at
+            registration = approval.snapshot
+            if registration.get("public_latitude") and registration.get("public_longitude"):
+                result["shop_pin"] = {
+                    "latitude": registration["public_latitude"], "longitude": registration["public_longitude"],
+                }
+            if not result["description"] and registration.get("about"):
+                result["description"] = registration["about"]
+                result["resolved_locale"] = registration.get("preferred_language") or self.locale
+                result["source_fallback"] = result["resolved_locale"] != self.locale
+        if body := profile.optional_body:
+            edition = body["editions"].get(self.locale, body["editions"][body["source_locale"]])
+            result["trade_history"] = edition.get("trade_history", "")
+        return result
 
     def review_profile(self, pk):
         # A store's public identity is its seller profile UUID; scope eligibility before any
@@ -228,7 +260,7 @@ class PublicGate:
     def store_reviews(self, pk, page):
         # Approved text and submitted language stay verbatim: no translation, no re-screening.
         base = reviews.eligible_reviews(self.review_profile(pk)).order_by("-created_at", "pk")
-        return {"results": [{"reviewer": "buyer", "rating": row.rating, "text": row.text, "language": row.language, "created_at": row.created_at}
+        return {"results": [{"reviewer": "buyer", "rating": reviews.display_rating(row), "criteria": reviews.breakdown(row), "text": row.text, "language": row.language, "created_at": row.created_at}
                 for row in base[(page - 1) * PAGE_SIZE:page * PAGE_SIZE]],
             "count": base.count(), "page": page, "page_size": PAGE_SIZE, "facets": {}}
 
