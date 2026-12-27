@@ -806,7 +806,7 @@ class CatalogueTests(CatalogueFixture, TestCase):
         admin = ProductAdmin(Product, owner_site)
         self.assertFalse(admin.has_add_permission(self.reviewer.request))
         self.assertFalse(admin.has_delete_permission(self.reviewer.request, self.product))
-        self.assertEqual(admin.actions, [])
+        self.assertEqual(admin.get_actions(self.reviewer.request), {})
         category_admin = CategoryAdmin(Category, owner_site)
         self.assertIn("units", category_admin.get_readonly_fields(self.reviewer.request))
         owner_form = ReviewForm()

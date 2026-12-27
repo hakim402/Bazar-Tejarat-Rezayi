@@ -76,7 +76,7 @@ def next_revision(profile):
     profile.save(update_fields=["revision"])
     case = ReviewCase.objects.create(
         profile=profile, revision=profile.revision, snapshot=snapshot(profile),
-        checklist_version=1 if profile.kind == "business" else 2,
+        checklist_version=previous.checklist_version,
     )
     from apps.verification.services import categories
     # Shared immutable storage references preserve previous evidence; replacements never overwrite bytes.

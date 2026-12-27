@@ -31,7 +31,7 @@ from apps.messaging import services, access, queries, media, cases
 from apps.messaging.models import Conversation, Message, Attachment, ReadState, Command, Report, CaseAccess, CaseEvent
 from apps.notifications import services as notices, delivery
 from apps.notifications.models import Event, Notice, Outbox, Preference, Attempt
-from tests.test_catalogue import CatalogueFixture, image_file
+from tests.test_catalogue import CatalogueFixture, approve_profile, image_file
 from tests.test_identity import PASSWORD, signin
 from tests.test_staff_admin import admin_signin, admin_post
 
@@ -109,7 +109,7 @@ class MessagingFixture(CatalogueFixture):
         Membership.objects.create(
             company=profile, account=self.seller.account, is_owner=True, bundles=["messaging", "catalogue"]
         )
-        ReviewCase.objects.create(profile=profile, status="approved", snapshot={"display_name": "Reviewed company"})
+        approve_profile(profile, {"display_name": "Reviewed company"})
         from apps.catalogue import services as catalogue
         from apps.catalogue.media import upload as catalogue_upload
         from apps.catalogue.models import Product, ProductImage

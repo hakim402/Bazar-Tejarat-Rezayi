@@ -863,15 +863,19 @@ class BuyerReviewTests(DisputeFixture, TestCase):
                 self.moderate_review(row, reason=reason)
         self.assertFalse(ReviewDecision.objects.exists())
 
-    def test_public_projection_has_only_role_rating_text_language_and_date(self):
-        row = self.submit_review(self.completed(), language="ps")
-        self.moderate_review(row)
-        result = PublicGate("en").store_reviews(self.profile.pk, 1)["results"][0]
-        self.assertEqual(set(result), {"reviewer", "rating", "text", "language", "created_at"})
-        self.assertEqual((result["reviewer"], result["language"]), ("buyer", "ps"))
-        for value in (self.buyer.user.email, self.seller.user.email, str(row.order_id), str(row.buyer_id),
-                      "NEVER-PUBLIC-CONTACT"):
-            self.assertNotIn(value, str(result))
+    def test_public_projection_exposes_review_scores_without_private_identifiers(self):
+        criteria = {"product_quality": 5, "on_time_delivery": 4, "seller_communication": 4, "price_fairness": 4}
+        for scores, rating in ((None, 4), (criteria, 4.25)):
+            with self.subTest(criteria=scores):
+                row = self.submit_review(self.completed(), language="ps", criteria=scores)
+                self.moderate_review(row)
+                results = PublicGate("en").store_reviews(self.profile.pk, 1)["results"]
+                result = next(result for result in results if result["criteria"] == scores)
+                self.assertEqual(set(result), {"reviewer", "rating", "criteria", "text", "language", "created_at"})
+                self.assertEqual((result["reviewer"], result["language"], result["rating"]), ("buyer", "ps", rating))
+                for value in (self.buyer.user.email, self.seller.user.email, str(row.order_id), str(row.buyer_id),
+                              "NEVER-PUBLIC-CONTACT"):
+                    self.assertNotIn(value, str(result))
 
 
 @override_settings(OWNER_MFA_REQUIRED=False)

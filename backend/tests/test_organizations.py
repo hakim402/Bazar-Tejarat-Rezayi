@@ -309,6 +309,7 @@ class OrganizationTests(TransactionTestCase):
         case.refresh_from_db()
         draft = application_action(self.actor, self.profile.pk, {"version": case.version, "action": "revise"})
         self.assertEqual(draft.revision, 2)
+        self.assertEqual(draft.checklist_version, case.checklist_version)
         self.assertEqual(Evidence.objects.filter(pk__in=old_ids).count(), 3)
         replacement = upload_evidence(
             self.actor,
